@@ -59,5 +59,4 @@ jobs:
 
       - name: Assets are well-formed
         run: |
-          python -c "import xml.dom.minidom as m; m.parse('assets/features.svg'); print('features.svg OK')"
           python -c "import xml.dom.minidom as m; m.parse('assets/icon.svg'); print('icon.svg OK')"

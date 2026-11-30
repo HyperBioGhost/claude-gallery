@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>frame</title>
+<!-- A light Chrome window drawn around the gallery screenshot. -->
+<style>
+  :root { --signature: "そうしろと囁くのよ、私のゴーストが"; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: transparent; font-family: "Segoe UI", system-ui, sans-serif; }
+  #stage { padding: 30px 40px 50px; display: inline-block; }
+  .window { border-radius: 10px; overflow: hidden; background: #fff;
+            box-shadow: 0 24px 60px rgba(30, 35, 50, .22), 0 2px 8px rgba(30, 35, 50, .12); border: 1px solid #c9ccd1; }
+  .tabs { height: 42px; background: #dfe1e5; display: flex; align-items: flex-end; padding: 0 8px 0 10px; position: relative; }
+  .tab { height: 34px; width: 240px; background: #fff; border-radius: 10px 10px 0 0; display: flex; align-items: center;
+         gap: 9px; padding: 0 12px; font-size: 13px; color: #1f1f1f; }
+  /* The gallery has no icon of its own, so Chrome shows its default globe. */
+  .tab .fav { width: 16px; height: 16px; }
+  .tab .x { margin-left: auto; color: #5f6368; font-size: 14px; }
+  .plus { color: #5f6368; font-size: 20px; padding: 0 12px 6px; }
+  .ctl { position: absolute; right: 0; top: 0; display: flex; }
+  .ctl span { width: 46px; height: 32px; display: grid; place-items: center; color: #3c4043; font-size: 13px; }
+  .bar { height: 46px; display: flex; align-items: center; gap: 14px; padding: 0 12px; border-bottom: 1px solid #e3e4e8; }
+  .nav { color: #5f6368; font-size: 18px; width: 22px; text-align: center; }
+  .omni { flex: 1; height: 32px; border-radius: 16px; background: #f1f3f4; display: flex; align-items: center;
+          gap: 10px; padding: 0 14px; font-size: 14px; color: #202124; }
+  .omni .lock { width: 14px; height: 14px; border: 1.6px solid #5f6368; border-radius: 3px; }
+  .omni .host { color: #202124; }
+  .omni .muted { color: #5f6368; }
+  #shot { display: block; width: 1280px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="window">
+    <div class="tabs">
+      <div class="tab"><svg class="fav" viewBox="0 0 16 16" fill="none" stroke="#5f6368" stroke-width="1.2" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.4"/><ellipse cx="8" cy="8" rx="2.8" ry="6.4"/><path d="M1.8 6h12.4M1.8 10h12.4"/></svg>
+        <span>Claude Gallery</span><span class="x">&#10005;</span></div>
+      <span class="plus">+</span>
+      <div class="ctl"><span>&#8212;</span><span>&#9744;</span><span>&#10005;</span></div>
+    </div>
+    <div class="bar">
+      <span class="nav">&#8592;</span><span class="nav">&#8594;</span><span class="nav">&#8635;</span>
+      <div class="omni"><span class="lock"></span><span><span class="host">localhost</span><span class="muted">:7477</span></span></div>
+    </div>
+    <img id="shot" alt="">
+  </div>
+</div>
+<script>
+  document.getElementById('shot').src = new URLSearchParams(location.search).get('shot');
+</script>
+</body>
+</html>

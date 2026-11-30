@@ -1,29 +1,49 @@
-# Claude Gallery
+# Gallery
 
-A gallery on your own computer for the files your AI tools make: web pages, charts, images, documents, data files and video. In this README, those files are called **artifacts**.
+![The gallery open in Chrome at localhost:7477: a pinned dashboard and collection above a line, then collections, a video, a CSV table, JSON, Markdown and Python cards](assets/gallery-demo.png)
 
-The gallery is a web page at **http://localhost:7477**. That address only works on the computer the gallery is installed on; nobody else can open it. Each artifact appears there as soon as it is saved.
+**Gallery is where you review and manage what your AI makes.** Every web page, chart, document, data file, image and video your AI tools produce appears in one place, in your browser, the moment it is saved. Each card is the actual file on your computer: open it to read it, edit it, export it or file it away. Think of it as File Explorer or Finder, built for AI-generated artifacts.
 
-## Which AI tools can use it
+In this README those files are called **artifacts**. The gallery lives at **http://localhost:7477**, an address that only works on your own computer; nobody else can open it.
 
-The gallery shows whatever is saved in its artifacts folder. To show an artifact the moment it is saved, the AI also runs one short command that tells the gallery the file's name. AI agents that work with files on your computer (Claude Code, Codex, Kiro, Cursor and similar) can do both once they have the instructions.
+## Supported file types
 
-| Your AI | How its artifacts reach the gallery |
-|---|---|
-| **Claude Code** | Set up by the installer, on Windows and Mac. After each artifact, Claude saves it to the artifacts folder and sends the gallery its name. This works even if you install Claude Code after the gallery. |
-| **Another AI agent** (Codex, Kiro, Cursor and similar) | Open [the gallery instructions](https://github.com/HyperBioGhost/claude-gallery/blob/main/src/claude-instructions.md), copy all of it, and paste it into the place your agent reads standing instructions from. Common ones: for Codex, a file named `AGENTS.md` in your project folder; for Kiro, a new `.md` file in your project's `.kiro/steering` folder; for Cursor, **Settings → Rules → User Rules**. |
-| **A chat AI** that cannot save files (for example a chatbot in your browser) | Copy its output, click the gallery page and press **Ctrl+V** (**Cmd+V** on a Mac), or drag files onto the page. The paste opens straight away. Choose **Save to gallery** to keep it; the gallery asks before you leave if you have not. |
+| Kind | File types | On the card | When opened |
+|---|---|---|---|
+| Web pages and vector images | `.html` `.htm` `.svg` | A picture of the page | Shown as it renders; editable with a live preview |
+| Images | `.png` `.jpg` `.jpeg` `.gif` `.webp` | The image | Shown in full |
+| Video | `.mp4` `.m4v` `.webm` `.mov` `.mkv` | A frame from the video | Player with seeking |
+| Audio | `.mp3` `.wav` `.m4a` `.aac` `.ogg` `.flac` | The type | Player |
+| Documents | `.md` | The heading and first paragraph | Rendered, side by side with the source; editable |
+| Data | `.json` `.csv` | The opening, laid out | JSON formatted, CSV as a table; editable |
+| Code and config | `.py` `.js` `.ts` `.css` `.xml` `.yaml` `.yml` | The first lines, coloured | Coloured code; editable |
+| Diagrams | `.mermaid` `.mmd` | The first lines | Drawn as a diagram; editable |
+| Text | `.txt` `.srt` | The first lines | Plain text; editable |
 
-To check it works, ask your AI to make a small web page. It should appear on the gallery page within a few seconds.
+Any other file in the artifacts folder still gets a card, with its type shown.
 
-## What it shows
+## Features
 
-![Supported formats](assets/features.svg)
+**Getting artifacts in**
+- **Your AI sends them.** Claude Code is set up by the installer, and other AI agents can be set up in one step (see [Connect your AI](#connect-your-ai)). Each artifact appears within a second of being saved.
+- **Paste anywhere.** Click the gallery and press **Ctrl+V** (**Cmd+V** on a Mac) to paste text, code, a web page or a copied file straight from a chat. The gallery recognises what you pasted and opens it. It stays unsaved until you choose **Save to gallery**, and the gallery asks before you leave without saving.
+- **Drag and drop** files onto the page, or use **Import files**.
+- **Link large files instead of copying them.** Paste the path of a video or image (for example `D:\Renders\cut-03.mp4`) and the gallery shows it from where it is.
 
-- **Web pages, SVG and images** as themselves, with a picture of each on its card.
-- **Markdown, JSON, code and CSV** with their opening lines on the card, and in full when opened. Markdown and HTML can be edited in place, and the last 10 saves of each file can be undone.
-- **Video and audio** with a player. To show a large video without copying it, paste the file's path (for example `D:\Renders\cut-03.mp4`) instead of the file; the gallery links to it where it is.
-- **Collections** group related artifacts under one card, and **pins** keep the ones you use most at the top. Search and the type filters find artifacts inside collections too.
+**Finding and organising**
+- **Search** by name, and **filter** by file type with one click.
+- **Group by** file type or date, and fold each group.
+- **Collections** gather related artifacts under one card, showing a few of the artifacts inside. Open a collection to see only its artifacts.
+- **Pins** keep chosen artifacts and collections at the top, above a dividing line.
+- **Select…** to act on several artifacts at once: add them to a collection, pin them or delete them.
+
+**Reviewing and editing**
+- **Edit** Markdown, HTML, code and data in the gallery, with a live preview beside the text. Each save keeps the previous version, and the last 10 can be undone.
+- **Preview** shows only the rendered side of a document, centred for reading.
+- **View as** shows a file as a different type, for example a `.txt` that is really Markdown.
+- **Export** downloads the file as it is. Markdown can also be saved as HTML, Word or PDF; HTML as PDF or a PNG screenshot; diagrams as SVG or PNG.
+- **Open in tab** opens the artifact on its own, and the trash button deletes the one you are looking at.
+- **Back** returns to the same place in the grid you left.
 
 ## Install
 
@@ -42,7 +62,21 @@ Download `ClaudeGallery.pkg` from [Releases](https://github.com/HyperBioGhost/cl
 **Option C** (Terminal): type `sudo xattr -r -d com.apple.quarantine ` (with the space at the end), drag the `.pkg` into the Terminal window and press Enter. Type your Mac password when asked; it does not show as you type. Then double-click the `.pkg`.
 
 ### Check it worked
-Open **http://localhost:7477**. The gallery runs in the background and starts with your computer. If the page does not load, start it by hand: double-click **Gallery Server Starter** on your Desktop (on Windows it is also in the Start menu).
+Open **http://localhost:7477**. The gallery runs in the background and starts with your computer. If the page does not load, double-click **Gallery Server Starter** on your Desktop (on Windows it is also in the Start menu).
+
+### Connect your AI
+
+The gallery shows whatever is saved in its artifacts folder. To show an artifact the moment it is saved, the AI also runs one short command that tells the gallery the file's name.
+
+| Your AI | How its artifacts reach the gallery |
+|---|---|
+| **Claude Code** | Set up by the installer, on Windows and Mac. After each artifact, Claude saves it to the artifacts folder and sends the gallery its name. This works even if you install Claude Code after the gallery. |
+| **Another AI agent** (Codex, Kiro, Cursor and similar) | Open [the gallery instructions](https://github.com/HyperBioGhost/claude-gallery/blob/main/src/claude-instructions.md), copy all of it, and paste it into the place your agent reads standing instructions from. Common ones: for Codex, a file named `AGENTS.md` in your project folder; for Kiro, a new `.md` file in your project's `.kiro/steering` folder; for Cursor, **Settings → Rules → User Rules**. |
+| **A chat AI** that cannot save files (for example a chatbot in your browser) | Copy its output and paste it into the gallery with **Ctrl+V** (**Cmd+V** on a Mac), or drag files onto the page. |
+
+To check it works, ask your AI to make a small web page. It should appear in the gallery within a few seconds.
+
+To have an artifact go straight into a collection, say so when you ask for it, for example "make the deck and put it in the Category Playbook collection". The gallery creates the collection if it does not exist yet. Otherwise new artifacts land on the gallery's front page.
 
 ## Update
 
@@ -55,24 +89,6 @@ When a newer version is out, a **"vX.Y.Z available"** button appears at the top 
 Your artifacts, collections and pins stay as they are. They live in the artifacts folder, which installing never touches: `Documents\ClaudeGallery\artifacts` on Windows, and `ClaudeGallery/artifacts` in your home folder on a Mac.
 
 If you pasted the gallery instructions into another AI agent, paste the latest version of [the instructions](https://github.com/HyperBioGhost/claude-gallery/blob/main/src/claude-instructions.md) over the old ones after updating.
-
-## Filing an artifact into a collection as it is made
-
-New artifacts land on the gallery's front page. To have one go straight into a collection, say so when you ask for it, for example "make the deck and put it in the Category Playbook collection". Your AI includes the collection's name when it tells the gallery about the file, and the gallery creates the collection if it does not exist yet. This works for AI agents set up with the instructions; for a pasted artifact, use **Select… → Add to collection** in the gallery.
-
-## How it works
-
-- The gallery is a small program that runs in the background. It only accepts connections from your own computer, and only the gallery page itself can change artifacts: other websites open in your browser cannot.
-- Collections and pins never move files on disk. They are kept in `collections.json` in the artifacts folder.
-- Editing an artifact saves the previous version first. The last 10 versions of each file are kept in a hidden `.history` folder inside the artifacts folder.
-- Activity and errors are logged to `gallery.log`, in `Documents\ClaudeGallery` on Windows and `ClaudeGallery` in your home folder on a Mac. Attach it when you report a problem on the [Issues page](https://github.com/HyperBioGhost/claude-gallery/issues).
-- Checking for a new version is the only request the gallery makes to the internet. To turn it off, set `CLAUDE_GALLERY_NO_UPDATE_CHECK` to `1` and restart the gallery. On Windows, run `setx CLAUDE_GALLERY_NO_UPDATE_CHECK 1` in PowerShell; on a Mac, run `launchctl setenv CLAUDE_GALLERY_NO_UPDATE_CHECK 1` in Terminal.
-
-## About CLAUDE.md
-
-Claude Code reads standing instructions from a file named `CLAUDE.md`, in a folder named `.claude` in your home folder: `C:\Users\<your name>\.claude\CLAUDE.md` on Windows, `~/.claude/CLAUDE.md` on a Mac (`~` means your home folder). The installer adds the gallery's instructions there, between the lines `<!-- claude-gallery-start -->` and `<!-- claude-gallery-end -->`, and leaves the rest of the file alone.
-
-The `.claude` folder is hidden. To open it on a Mac, press **Cmd+Shift+G** in Finder and type `~/.claude`. On Windows, paste `%USERPROFILE%\.claude` into the File Explorer address bar.
 
 ## Uninstall
 
@@ -87,8 +103,18 @@ sudo rm -r /Library/ClaudeGallery
 sudo pkgutil --forget com.claude-gallery.server
 ```
 
-Then open your `CLAUDE.md` (see above) and delete everything from `<!-- claude-gallery-start -->` to `<!-- claude-gallery-end -->`. Your artifacts stay in `ClaudeGallery/artifacts` in your home folder until you delete the folder.
+Then open your `CLAUDE.md` (see below) and delete everything from `<!-- claude-gallery-start -->` to `<!-- claude-gallery-end -->`. Your artifacts stay in `ClaudeGallery/artifacts` in your home folder until you delete the folder.
 
 If you pasted the gallery instructions into another AI agent, delete them from there too.
+
+## More details
+
+**About CLAUDE.md.** Claude Code reads standing instructions from a file named `CLAUDE.md`, in a folder named `.claude` in your home folder: `C:\Users\<your name>\.claude\CLAUDE.md` on Windows, `~/.claude/CLAUDE.md` on a Mac (`~` means your home folder). The installer adds the gallery's instructions there, between the lines `<!-- claude-gallery-start -->` and `<!-- claude-gallery-end -->`, and leaves the rest of the file alone. The `.claude` folder is hidden: on a Mac, press **Cmd+Shift+G** in Finder and type `~/.claude`; on Windows, paste `%USERPROFILE%\.claude` into the File Explorer address bar.
+
+**Privacy.** The gallery only accepts connections from your own computer, and only the gallery page itself can change artifacts: other websites open in your browser cannot. Checking for a new version is the only request it makes to the internet. To turn that off, set `CLAUDE_GALLERY_NO_UPDATE_CHECK` to `1` and restart the gallery: on Windows run `setx CLAUDE_GALLERY_NO_UPDATE_CHECK 1` in PowerShell, on a Mac run `launchctl setenv CLAUDE_GALLERY_NO_UPDATE_CHECK 1` in Terminal.
+
+**Where things are kept.** Collections and pins never move files on disk; they are kept in `collections.json` in the artifacts folder. Earlier versions of edited files are in a hidden `.history` folder there.
+
+**Reporting a problem.** Activity and errors are logged to `gallery.log`, in `Documents\ClaudeGallery` on Windows and `ClaudeGallery` in your home folder on a Mac. Attach it to a report on the [Issues page](https://github.com/HyperBioGhost/claude-gallery/issues).
 
 [//]: # (そうしろと囁くのよ、私のゴーストが)
