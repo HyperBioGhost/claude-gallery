@@ -84,19 +84,12 @@ fi
 DESKTOP="$USER_HOME/Desktop/Gallery Server Starter.command"
 as_user tee "$DESKTOP" >/dev/null <<'CMD'
 #!/bin/bash
-if curl -s -o /dev/null http://127.0.0.1:7477/ 2>/dev/null; then
-    open "http://127.0.0.1:7477"
-    exit 0
-fi
-/usr/local/bin/claude-gallery-server &>/dev/null &
-sleep 2
-if curl -s -o /dev/null http://127.0.0.1:7477/ 2>/dev/null; then
-    open "http://127.0.0.1:7477"
-else
-    echo "Gallery server failed to start."
-    echo "Check /tmp/claude-gallery.log for details."
-    read -p "Press Enter to close..."
-fi
+# Opens the gallery, starting it first if needed. The server finds its own
+# address, so this never needs to know the port.
+/usr/local/bin/claude-gallery-server open && exit 0
+echo "The gallery did not start."
+echo "Details are in ~/ClaudeGallery/gallery.log"
+read -p "Press Enter to close..."
 CMD
 as_user chmod +x "$DESKTOP"
 

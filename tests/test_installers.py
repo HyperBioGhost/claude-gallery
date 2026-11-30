@@ -20,6 +20,7 @@ SRC = REPO / 'src'
 START, END = '<!-- claude-gallery-start -->', '<!-- claude-gallery-end -->'
 
 OLD_BLOCK = f'{START}\n# Claude Gallery\n\nAn old rule set, before collections.\n{END}'
+TODAY = '--collection "<collection name>"'     # a line only today's instructions carry
 MINE_BEFORE = '# My own rules\n\nKeep answers short.'
 MINE_AFTER = '## Later rules\n\nUse British spelling.'
 
@@ -57,7 +58,7 @@ both = pytest.mark.parametrize('kind', ['windows', 'mac'])
 
 def test_the_instructions_carry_todays_rules():
     text = (SRC / 'claude-instructions.md').read_text(encoding='utf-8')
-    assert '&collection=<name>' in text
+    assert TODAY in text
     assert START not in text and END not in text, 'the installers add the markers'
 
 
@@ -68,7 +69,7 @@ def test_an_upgrade_replaces_the_old_block_where_it_sits(tmp_path, kind, nl):
     raw = run(kind, tmp_path, before)
     text = raw.decode('utf-8')
     assert text.count(START) == 1 and text.count(END) == 1, text
-    assert 'An old rule set' not in text and '&collection=<name>' in text
+    assert 'An old rule set' not in text and TODAY in text
     # The person's own sections keep their order and spacing.
     head, rest = text.split(START, 1)
     tail = rest.split(END, 1)[1]
@@ -101,7 +102,7 @@ def test_with_no_block_it_is_added_at_the_end(tmp_path, kind):
 def test_a_first_install_writes_just_the_block(tmp_path, kind, existing):
     text = run(kind, tmp_path, existing).decode()
     assert text.startswith(START) and text.endswith(END + '\n')
-    assert '&collection=<name>' in text
+    assert TODAY in text
 
 
 @both

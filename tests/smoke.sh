@@ -93,6 +93,16 @@ else
     fail "CLAUDE.md contains injected gallery instructions" "marker not found in $CLAUDE_MD"
 fi
 
+# ── 8. The built server watches the folder ───────────────────────────
+# A build that left watchdog out still runs, checking every 2 s instead; the
+# log is the only place that difference shows.
+LOG="$HOME/ClaudeGallery/gallery.log"
+if [ -f "$LOG" ] && grep -q "watching .* for changes" "$LOG"; then
+    pass "the server watches the artifacts folder"
+else
+    fail "the server watches the artifacts folder" "no 'watching ... for changes' line in $LOG"
+fi
+
 # ── Summary ───────────────────────────────────────────────────────────
 echo ""
 if [ $FAILED -eq 0 ]; then

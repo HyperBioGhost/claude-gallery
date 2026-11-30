@@ -697,6 +697,9 @@
     overflow-wrap: anywhere;
   }
   .collections-error { font-size: 14px; color: var(--danger); margin: -28px 0 28px; }
+  .port-note { font-size: 14px; color: var(--ink-soft); background: var(--highlight); border-radius: 6px;
+               padding: 8px 12px; margin: -28px 0 28px; max-width: 72ch; }
+  .port-note:empty { display: none; }
   .collections-error:empty { display: none; }
 
   /* Add to collection / edit collection */
@@ -1320,6 +1323,7 @@
   <div class="home-header">
     <h1 class="home-title"><em>Gallery</em></h1>
     <p class="home-sub" id="file-count">Loading artifacts...</p>
+    <p class="port-note" id="port-note" role="status"></p>
     <p class="collections-error" id="collections-error" role="alert"></p>
     <div class="search-wrap">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -4568,7 +4572,9 @@
     es.onopen = () => { loadFiles(); };
     es.onmessage = e => {
       const data = JSON.parse(e.data);
-      if (data.collections) { loadFiles(); return; }
+      // Collections changed, or the folder did (a file saved, renamed or
+      // deleted by any program): read the list again.
+      if (data.collections || data.changed) { loadFiles(); return; }
       const fname = data.file;
       const existing = files.findIndex(f => f.name === fname);
       const entry = { name: fname, mtime: Date.now() };
@@ -4626,11 +4632,15 @@
     try {
       const r = await fetch('/version');
       if (!r.ok) return;
-      const { version } = await r.json();
+      const { version, note } = await r.json();
       // "v" only reads correctly in front of a number -- a source checkout
       // reports things like "2.3.0-2-gab5dd4b-dirty" or plain "dev".
       document.getElementById('version-badge').textContent =
         /^\d/.test(version) ? 'v' + version : version;
+      // The gallery had to take another port: say so where it is seen, so a
+      // bookmark to the usual address does not just stop working.
+      const notice = document.getElementById('port-note');
+      notice.textContent = note ? note + ' The Gallery Server Starter shortcut always opens the right address.' : '';
     } catch(e) {}
   }
 

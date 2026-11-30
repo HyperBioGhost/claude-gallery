@@ -12,6 +12,7 @@ Several cases exist because the bug they describe actually shipped:
     and returns [], which must degrade to mtime order rather than an empty grid.
 """
 import json
+import sys
 import time
 from pathlib import Path
 
@@ -1549,3 +1550,275 @@ def test_replies_are_not_readable_by_other_websites(gallery):
     for path in ('/list', '/version'):
         _, _, _, headers = _raw(gallery, 'GET', path)
         assert 'Access-Control-Allow-Origin' not in headers, path
+
+
+# ── the address: preferred port, fallback, discovery ──────────────────
+
+import http.server as _http
+import socket as _socket
+import threading as _threading
+from urllib.parse import urlparse as _urlparse
+
+
+def _free_ports(n):
+    """n ports that are free right now, in a row if possible."""
+    socks, ports = [], []
+    for _ in range(n):
+        s = _socket.socket()
+        s.bind(('127.0.0.1', 0))
+        socks.append(s)
+        ports.append(s.getsockname()[1])
+    for s in socks:
+        s.close()
+    return ports
+
+
+def _occupy(port):
+    """Another program listening on port."""
+    s = _socket.socket()
+    s.bind(('127.0.0.1', port))
+    s.listen()
+    return s
+
+
+def _port_of(gallery):
+    return _urlparse(gallery.base).port
+
+
+def test_the_preferred_port_is_used_when_free(gallery):
+    want, spare = _free_ports(2)
+    srv, note = gallery.mod.open_server(gallery.mod.Handler, preferred=want, fallbacks=range(spare, spare + 1))
+    try:
+        assert srv.server_address[1] == want and note is None
+    finally:
+        srv.server_close()
+
+
+def test_a_port_held_by_another_program_moves_the_gallery_and_says_why(gallery):
+    want, spare = _free_ports(2)
+    other = _occupy(want)
+    try:
+        srv, note = gallery.mod.open_server(gallery.mod.Handler, preferred=want, fallbacks=[spare])
+        try:
+            assert srv.server_address[1] == spare
+            assert note.startswith(f'Port {want} is used by ') and note.endswith(f'localhost:{spare}.'), note
+            assert 'another program' not in note or sys.platform not in ('win32', 'darwin'), \
+                'on Windows and macOS the holder is named'
+        finally:
+            srv.server_close()
+    finally:
+        other.close()
+
+
+def test_a_second_gallery_steps_aside(gallery):
+    mod = gallery.mod
+    with pytest.raises(mod.AlreadyRunning) as e:
+        mod.open_server(mod.Handler, preferred=_port_of(gallery), fallbacks=[])
+    assert e.value.port == _port_of(gallery)
+
+
+def test_an_older_gallery_is_recognised_too(gallery):
+    """Before 2.12, /version answered just {version, release}."""
+    class Old(_http.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            body = b'{"version": "2.11.1", "release": true}'
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+    old = _http.ThreadingHTTPServer(('127.0.0.1', 0), Old)
+    _threading.Thread(target=old.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(gallery.mod.AlreadyRunning):
+            gallery.mod.open_server(gallery.mod.Handler, preferred=old.server_address[1], fallbacks=[])
+    finally:
+        old.shutdown()
+        old.server_close()
+
+
+def test_every_port_taken_fails_loudly(gallery):
+    want, spare = _free_ports(2)
+    a, b = _occupy(want), _occupy(spare)
+    try:
+        with pytest.raises(OSError) as e:
+            gallery.mod.open_server(gallery.mod.Handler, preferred=want, fallbacks=range(spare, spare + 1))
+        assert 'all in use' in str(e.value)
+    finally:
+        a.close()
+        b.close()
+
+
+def test_nobody_can_bind_over_the_gallery(gallery):
+    """Windows lets two SO_REUSEADDR sockets share a port; the gallery claims it exclusively."""
+    want, = _free_ports(1)
+    srv, _ = gallery.mod.open_server(gallery.mod.Handler, preferred=want, fallbacks=[])
+    try:
+        intruder = _socket.socket()
+        intruder.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 1)
+        with pytest.raises(OSError):
+            intruder.bind(('127.0.0.1', want))
+            intruder.listen()
+        intruder.close()
+    finally:
+        srv.server_close()
+
+
+def test_version_says_where_the_gallery_is(gallery):
+    v = gallery.get('/version')[1]
+    assert v['app'] == 'claude-gallery'
+    assert v['port'] == _port_of(gallery)
+    assert 'note' in v and 'preferred' in v
+
+
+def test_the_discovery_file_points_at_the_running_gallery(gallery):
+    mod = gallery.mod
+    mod.write_discovery(_port_of(gallery), None)
+    found = mod.read_discovery()
+    assert found['port'] == _port_of(gallery) and found['url'].endswith(f':{_port_of(gallery)}')
+    assert '.server.json' not in gallery.names(), 'the file is not an artifact'
+    mod.clear_discovery()
+    assert not (gallery.root / '.server.json').exists()
+
+
+def test_a_file_left_by_a_crash_is_ignored(gallery):
+    mod = gallery.mod
+    dead, = _free_ports(1)
+    (gallery.root / '.server.json').write_text(json.dumps({'app': 'claude-gallery', 'port': dead, 'pid': 1}),
+                                               encoding='utf-8')
+    assert mod.read_discovery() is None
+
+
+def test_another_servers_file_is_not_removed(gallery):
+    mod = gallery.mod
+    (gallery.root / '.server.json').write_text(json.dumps({'port': 1, 'pid': -5}), encoding='utf-8')
+    mod.clear_discovery()
+    assert (gallery.root / '.server.json').exists()
+
+
+# ── the folder watcher ────────────────────────────────────────────────
+
+class _Watched:
+    """A FolderWatch on the test root, recording what it announces."""
+    def __init__(self, gallery, monkeypatch, without_watchdog=False):
+        self.events = []
+        mod = gallery.mod
+        monkeypatch.setattr(mod, 'announce', lambda e: self.events.append(e))
+        if without_watchdog:
+            import builtins
+            real_import = builtins.__import__
+
+            def no_watchdog(name, *a, **k):
+                if name.startswith('watchdog'):
+                    raise ImportError('not installed')
+                return real_import(name, *a, **k)
+            monkeypatch.setattr(builtins, '__import__', no_watchdog)
+        self.watch = mod.FolderWatch(gallery.root).start()
+
+    def wait(self, n=1, timeout=6):
+        deadline = time.time() + timeout
+        while time.time() < deadline and len(self.events) < n:
+            time.sleep(0.05)
+        return len(self.events) >= n
+
+
+@pytest.fixture
+def watched(gallery, monkeypatch):
+    pytest.importorskip('watchdog')
+    w = _Watched(gallery, monkeypatch)
+    yield w
+    w.watch.stop()
+
+
+def test_a_file_saved_without_notify_is_announced_and_listed_first(gallery, watched):
+    _seed(gallery, 'older.md')
+    (gallery.root / 'saved-by-any-tool.md').write_text('# hi', encoding='utf-8')
+    assert watched.wait(), 'no change announced'
+    assert watched.events[-1] == gallery.mod.FOLDER_EVENT
+    assert gallery.names()[0] == 'saved-by-any-tool.md', gallery.names()
+
+
+def test_a_burst_of_saves_is_one_announcement(gallery, watched):
+    for i in range(20):
+        (gallery.root / f'b{i}.md').write_text('x', encoding='utf-8')
+    assert watched.wait()
+    time.sleep(1.5)
+    assert len(watched.events) <= 2, watched.events
+    assert all(f'b{i}.md' in gallery.names() for i in range(20))
+
+
+def test_deleting_and_renaming_are_announced(gallery, watched):
+    p = gallery.root / 'a.md'
+    p.write_text('x', encoding='utf-8')
+    assert watched.wait(1)
+    p.rename(gallery.root / 'b.md')
+    assert watched.wait(2)
+    (gallery.root / 'b.md').unlink()
+    assert watched.wait(3)
+
+
+def test_the_gallerys_own_files_are_not_announced(gallery, watched):
+    for name in ('work.html.tmp', 'collections.json', 'artifacts.json', '.server.json', 'gallery.log'):
+        (gallery.root / name).write_text('{}', encoding='utf-8')
+    time.sleep(2.5)
+    assert watched.events == [], watched.events
+
+
+def test_without_watchdog_the_folder_is_still_checked(gallery, monkeypatch):
+    w = _Watched(gallery, monkeypatch, without_watchdog=True)
+    try:
+        assert w.watch.observer is None and w.watch.recheck == 2
+        (gallery.root / 'late.md').write_text('x', encoding='utf-8')
+        assert w.wait(timeout=5), 'the 2 s check did not see it'
+    finally:
+        w.watch.stop()
+
+
+def test_a_dropped_event_is_caught_by_the_next_check(gallery, monkeypatch):
+    pytest.importorskip('watchdog')
+    events = []
+    monkeypatch.setattr(gallery.mod, 'announce', lambda e: events.append(e))
+    watch = gallery.mod.FolderWatch(gallery.root)
+    watch.touched = lambda *a: None          # the OS loses every event
+    watch.recheck = 1                        # the minute-long check, shortened for the test
+    watch.start()
+    try:
+        (gallery.root / 'lost.md').write_text('x', encoding='utf-8')
+        deadline = time.time() + 4
+        while time.time() < deadline and not events:
+            time.sleep(0.05)
+        assert events == [gallery.mod.FOLDER_EVENT]
+    finally:
+        watch.stop()
+
+
+# ── the notify command ────────────────────────────────────────────────
+
+def _cli(gallery, *args):
+    import os as _os
+    import subprocess as _sp
+    env = dict(_os.environ, CLAUDE_GALLERY_ROOT=str(gallery.root))
+    return _sp.run([sys.executable, str(Path(__file__).resolve().parent.parent / 'src' / 'server.py'), *args],
+                   capture_output=True, text=True, env=env, timeout=30)
+
+
+def test_notify_finds_the_gallery_and_files_into_a_collection(gallery):
+    gallery.mod.write_discovery(_port_of(gallery), None)
+    (gallery.root / 'deck.html').write_text('<p>x</p>', encoding='utf-8')
+    r = _cli(gallery, 'notify', 'deck.html', '--collection', 'Category Playbook')
+    assert r.returncode == 0, r.stderr
+    assert 'Sent deck.html' in r.stdout
+    assert _coll(gallery, 'Category Playbook')['artifacts'] == ['deck.html']
+
+
+def test_notify_with_no_gallery_says_how_to_start_it(gallery):
+    r = _cli(gallery, 'notify', 'deck.html')
+    assert r.returncode == 1
+    assert 'not running' in r.stderr
+
+
+def test_notify_reports_a_refusal(gallery):
+    gallery.mod.write_discovery(_port_of(gallery), None)
+    r = _cli(gallery, 'notify', 'ghost.md', '--collection', 'X')
+    assert r.returncode == 1 and 'no such artifact' in r.stderr, r.stderr

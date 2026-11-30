@@ -117,6 +117,16 @@ if (Test-Path $claudeMd) {
     Fail "CLAUDE.md contains injected gallery instructions" "$claudeMd does not exist"
 }
 
+# ── 8. The built server watches the folder ───────────────────────────
+# A build that left watchdog out still runs, checking every 2 s instead; the
+# log is the only place that difference shows.
+$log = Join-Path ([Environment]::GetFolderPath('UserProfile')) "Documents\ClaudeGallery\gallery.log"
+if ((Test-Path $log) -and ((Get-Content $log -Raw) -match "watching .* for changes")) {
+    Pass "the server watches the artifacts folder"
+} else {
+    Fail "the server watches the artifacts folder" "no 'watching ... for changes' line in $log"
+}
+
 # ── Summary ───────────────────────────────────────────────────────────
 Write-Host ""
 Write-Host "Results: $passed passed, $failed failed" -ForegroundColor $(if ($failed -eq 0) { "Green" } else { "Red" })

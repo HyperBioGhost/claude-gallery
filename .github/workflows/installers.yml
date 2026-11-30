@@ -35,7 +35,7 @@ jobs:
           python-version: '3.12'
       - name: Build this version's .pkg
         run: |
-          pip install pyinstaller
+          pip install pyinstaller watchdog
           python build/stamp_version.py "$NEW_VERSION"
           VERSION="$NEW_VERSION" bash build/mac/build-pkg.sh
       - name: Download the latest published release
@@ -84,7 +84,7 @@ jobs:
           cat "$f"
           fail() { echo "FAIL: $1"; exit 1; }
           [ "$(grep -c 'claude-gallery-start' "$f")" = 1 ] || fail "one gallery block"
-          grep -q '&collection=<name>' "$f" || fail "today's rules are in"
+          grep -q -- '--collection "<collection name>"' "$f" || fail "today's rules are in"
           ! grep -q 'An old rule set' "$f" || fail "the old block is gone"
           [ "$(head -1 "$f")" = '# My own rules' ] || fail "the person's opening is first"
           [ "$(tail -1 "$f")" = 'Use British spelling.' ] || fail "the person's later section is last"

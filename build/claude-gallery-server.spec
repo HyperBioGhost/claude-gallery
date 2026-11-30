@@ -12,6 +12,12 @@ a = Analysis(
         'email', 'email.mime', 'email.mime.text',
         'email.utils', 'email.message', 'email.header',
         'http.server', 'http.client',
+        # The folder watcher. watchdog picks its OS backend at run time, so
+        # PyInstaller cannot see which module to bundle; name them all. A
+        # build without them still runs, but checks the folder every 2 s.
+        'watchdog', 'watchdog.events', 'watchdog.observers', 'watchdog.observers.api',
+        'watchdog.observers.read_directory_changes', 'watchdog.observers.winapi',
+        'watchdog.observers.fsevents', 'watchdog.observers.inotify', 'watchdog.observers.polling',
     ],
     hookspath=[],
     hooksconfig={},

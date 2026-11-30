@@ -10,10 +10,16 @@ Every write goes through atomic_write_* so a crash mid-write cannot truncate
 either an artifact or the index. Saves snapshot the previous content into
 .history/ so an edit can be undone.
 """
-import http.server, json, logging, logging.handlers, os, queue, random, secrets, shutil, sys, threading, time, traceback, urllib.parse
+import atexit, http.server, json, logging, logging.handlers, os, queue, random, secrets, shutil, socket, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
-PORT = 7477
+# The address people bookmark. If another program holds it, the server takes
+# the first free port after it and says so; it never moves quietly.
+# CLAUDE_GALLERY_PORT sets a different preferred port.
+PORT = int(os.environ.get('CLAUDE_GALLERY_PORT') or 7477)
+FALLBACK_PORTS = range(PORT + 1, PORT + 23)          # 7478-7499 by default
+APP_ID = 'claude-gallery'                             # how one gallery recognises another
+DISCOVERY_NAME = '.server.json'                       # where the running server says where it is
 
 # Replaced at release-build time by build/stamp_version.py, which is driven by
 # the git tag in .github/workflows/release.yml. A build that still says
@@ -98,7 +104,7 @@ HISTORY_DIR = ROOT / '.history'
 UNSAVED_DIR = ROOT / '.unsaved'
 LOG_FILE = ROOT.parent / 'gallery.log' if getattr(sys, 'frozen', False) else ROOT / 'gallery.log'
 SKIP = {'gallery.html', 'server.py', 'artifacts.json', 'collections.json', '.thumbnails',
-        '.card-thumbnails', '.history', '.unsaved', 'gallery.log', 'gallery.log.1'}
+        '.card-thumbnails', '.history', '.unsaved', 'gallery.log', 'gallery.log.1', DISCOVERY_NAME}
 INDEX_FILE = ROOT / 'artifacts.json'
 # Collections are a view over the flat folder: files never move on disk, so
 # where Claude saves, /notify, and every path other tools hold stay valid.
@@ -113,6 +119,8 @@ COLLECTION_NAME_MAX = 60
 # name reaching it is a DNS-rebinding page posing as the gallery.
 LOCAL_HOSTS = ('127.0.0.1', 'localhost')
 COLLECTIONS_EVENT = '__collections__'
+FOLDER_EVENT = '__folder__'           # something in the artifacts folder changed
+SERVER_NOTE = None                    # set when the server had to take another port
 HISTORY_KEEP = 10            # snapshots retained per file
 UPDATE_CACHE_TTL = 6 * 3600  # don't re-ask GitHub more often than this
 RELEASES_API = 'https://api.github.com/repos/HyperBioGhost/claude-gallery/releases/latest'
@@ -886,6 +894,238 @@ def announce(event: str) -> None:
             q.put(event)
 
 
+# ── Address: preferred port, fallback, discovery ───────────────────────
+# Nothing outside the server should need to know the port. The server takes
+# 7477 if it can, the first free port after it if not, and writes where it is
+# to .server.json in the artifacts folder; the shortcuts and the notify
+# command read that file. A second start finds the first gallery and steps
+# aside rather than fighting it for the port.
+
+class AlreadyRunning(Exception):
+    def __init__(self, port: int, info: dict):
+        super().__init__(f'a gallery is already running at http://localhost:{port}')
+        self.port, self.info = port, info
+
+
+class GalleryHTTPServer(http.server.ThreadingHTTPServer):
+    # Claim the port exclusively. Python's server sets SO_REUSEADDR by
+    # default, and on Windows a listener with it set lets a second program
+    # that also sets it bind the same port (measured: "SHARED the port"), so a
+    # clash would go unnoticed. Off on Windows, plus SO_EXCLUSIVEADDRUSE for
+    # good measure; elsewhere SO_REUSEADDR only allows a quick restart.
+    allow_reuse_address = sys.platform != 'win32'
+    daemon_threads = True
+
+    def server_bind(self):
+        if sys.platform == 'win32' and hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
+def gallery_at(port: int):
+    """What /version says on port if a gallery answers there, else None."""
+    try:
+        with urllib.request.urlopen(f'http://127.0.0.1:{port}/version', timeout=1.5) as r:
+            data = json.loads(r.read())
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    # Versions before 2.12 answered {"version", "release"} with no "app".
+    if data.get('app') == APP_ID or set(data) == {'version', 'release'}:
+        return data
+    return None
+
+
+def _quiet():
+    """Run a helper without flashing a console window from the windowless build."""
+    return {'creationflags': 0x08000000} if sys.platform == 'win32' else {}
+
+
+def who_holds(port: int) -> str:
+    """Best effort: the name of the program listening on port, for the message."""
+    try:
+        if sys.platform == 'win32':
+            out = subprocess.run(['netstat', '-ano', '-p', 'TCP'], capture_output=True, text=True,
+                                 timeout=5, **_quiet()).stdout
+            for line in out.splitlines():
+                parts = line.split()
+                # A listening row has no remote end: 0.0.0.0:0. (The state
+                # word is translated on non-English Windows, so it is not read.)
+                if len(parts) >= 5 and parts[1].endswith(f':{port}') and parts[2] in ('0.0.0.0:0', '[::]:0'):
+                    pid = parts[4]
+                    rows = subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/FO', 'CSV', '/NH'],
+                                          capture_output=True, text=True, timeout=5, **_quiet()).stdout
+                    name = rows.strip().split(',')[0].strip('"') if rows.strip().startswith('"') else ''
+                    return name or f'process {pid}'
+        else:
+            out = subprocess.run(['lsof', '-nP', f'-iTCP:{port}', '-sTCP:LISTEN', '-Fc'],
+                                 capture_output=True, text=True, timeout=5).stdout
+            for line in out.splitlines():
+                if line.startswith('c'):
+                    return line[1:]
+    except Exception:
+        pass
+    return 'another program'
+
+
+def open_server(handler, preferred: int = None, fallbacks=None):
+    """
+    Bind the preferred port, or the first free fallback.
+    Returns (server, note); note says why it is not on the preferred port.
+    Raises AlreadyRunning when a gallery already answers on one of them.
+    """
+    preferred = PORT if preferred is None else preferred
+    fallbacks = FALLBACK_PORTS if fallbacks is None else fallbacks
+    try:
+        return GalleryHTTPServer(('127.0.0.1', preferred), handler), None
+    except OSError:
+        pass
+    found = gallery_at(preferred)
+    if found:
+        raise AlreadyRunning(preferred, found)
+    holder = who_holds(preferred)
+    for port in fallbacks:
+        try:
+            srv = GalleryHTTPServer(('127.0.0.1', port), handler)
+        except OSError:
+            found = gallery_at(port)
+            if found:
+                raise AlreadyRunning(port, found)
+            continue
+        return srv, f'Port {preferred} is used by {holder}, so the gallery is at localhost:{port}.'
+    raise OSError(f'port {preferred} is used by {holder}, and ports {fallbacks.start}-{fallbacks.stop - 1} '
+                  'are all in use too')
+
+
+def server_file() -> Path:
+    return ROOT / DISCOVERY_NAME
+
+
+def write_discovery(port: int, note) -> None:
+    atomic_write_text(server_file(), json.dumps({
+        'app': APP_ID, 'port': port, 'url': f'http://localhost:{port}', 'pid': os.getpid(),
+        'version': DISPLAY_VERSION, 'started': int(time.time()), 'note': note}, indent=2))
+
+
+def clear_discovery() -> None:
+    """On a clean stop, remove the file -- only if it still describes this server."""
+    try:
+        if json.loads(server_file().read_text(encoding='utf-8')).get('pid') == os.getpid():
+            server_file().unlink()
+    except Exception:
+        pass
+
+
+def read_discovery():
+    """Where the running gallery is, checked by asking it; None if it is not running."""
+    try:
+        data = json.loads(server_file().read_text(encoding='utf-8'))
+        port = int(data['port'])
+    except Exception:
+        return None
+    # A file left by a crash points at nothing, or at another program.
+    return data if gallery_at(port) else None
+
+
+# ── Folder watcher ─────────────────────────────────────────────────────
+# Anything saved into the artifacts folder appears by itself, whichever tool
+# saved it. The OS reports changes (ReadDirectoryChangesW, FSEvents, inotify,
+# through watchdog); at watchdog's default 1 s round this costs no CPU while
+# idle. A save fires 2-4 events, so changes are gathered until the folder has
+# been quiet for a moment; and because an OS can drop events when flooded, the
+# folder is also compared against its last listing every minute. Without
+# watchdog the comparison runs every 2 s instead, and the log says so.
+
+class FolderWatch:
+    QUIET = 0.2         # s of no events before a batch is announced
+    RECHECK = 60        # s between listings that catch anything the OS dropped
+
+    def __init__(self, root: Path):
+        self.root = root
+        self.observer = None
+        self.recheck = self.RECHECK
+        self._dirty = threading.Event()
+        self._stop = threading.Event()
+        self._last = 0.0
+        self._snap = self.snapshot()
+
+    @staticmethod
+    def counts(name: str) -> bool:
+        return bool(name) and name not in SKIP and not name.startswith('.') and not name.endswith('.tmp')
+
+    def snapshot(self) -> dict:
+        try:
+            with os.scandir(self.root) as entries:
+                return {e.name: e.stat().st_mtime_ns for e in entries
+                        if self.counts(e.name) and e.is_file()}
+        except OSError:
+            return {}
+
+    def touched(self, *paths) -> None:
+        if any(self.counts(Path(p).name) for p in paths if p):
+            self._last = time.monotonic()
+            self._dirty.set()
+
+    def start(self) -> 'FolderWatch':
+        try:
+            from watchdog.observers import Observer
+            from watchdog.events import FileSystemEventHandler
+        except ImportError:
+            self.recheck = 2
+            log.warning('watchdog is not installed; checking the artifacts folder every %d s instead',
+                        self.recheck)
+        else:
+            watch = self
+
+            class Relay(FileSystemEventHandler):
+                def on_any_event(self, event):
+                    if not event.is_directory:
+                        watch.touched(event.src_path, getattr(event, 'dest_path', ''))
+
+            self.observer = Observer()          # default 1 s round: no CPU while idle
+            self.observer.schedule(Relay(), str(self.root), recursive=False)
+            self.observer.start()
+            log.info('watching %s for changes', self.root)
+        threading.Thread(target=self._run, daemon=True, name='folder-watch').start()
+        return self
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._dirty.set()
+        if self.observer:
+            self.observer.stop()
+            self.observer.join(timeout=5)
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            fired = self._dirty.wait(timeout=self.recheck)
+            if self._stop.is_set():
+                return
+            if fired:
+                while time.monotonic() - self._last < self.QUIET:     # let the burst finish
+                    time.sleep(self.QUIET)
+                self._dirty.clear()
+            # Reported by the OS: tell the page even if the folder looks as it
+            # did. A file notified and deleted within one round nets to no
+            # change here, yet the page already shows its card.
+            self.settle(reported=fired)
+
+    def settle(self, reported: bool = False) -> None:
+        """Compare the folder with its last listing; register what is new and announce."""
+        now = self.snapshot()
+        if now == self._snap:
+            if reported:
+                announce(FOLDER_EVENT)
+            return
+        for name in now.keys() - self._snap.keys():
+            # New here: register it, so it shows first like a notified file
+            # rather than sinking to the bottom by date.
+            register_file(name[:-len(LINK_SUFFIX)] if name.endswith(LINK_SUFFIX) else name)
+        self._snap = now
+        announce(FOLDER_EVENT)
+
+
 # ── Update check ─────────────────────────────────────────────
 # The gallery asks once per page load. This is the only outbound request the
 # app ever makes; it sends nothing but the request itself, and any failure is
@@ -1378,6 +1618,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         self.wfile.write(b': ping\n\n')
                     elif fname == COLLECTIONS_EVENT:
                         self.wfile.write(b'data: {"collections": true}\n\n')
+                    elif fname == FOLDER_EVENT:
+                        self.wfile.write(b'data: {"changed": true}\n\n')
                     else:
                         msg = f'data: {json.dumps({"file": fname})}\n\n'
                         self.wfile.write(msg.encode())
@@ -1400,7 +1642,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._json(reply)
 
         elif path == '/version':
-            self._json({'version': DISPLAY_VERSION, 'release': IS_RELEASE})
+            # "app" lets a second start recognise this as a gallery; "note"
+            # is set when 7477 was taken and the page should say so.
+            self._json({'version': DISPLAY_VERSION, 'release': IS_RELEASE, 'app': APP_ID,
+                        'port': self.server.server_address[1], 'preferred': PORT, 'note': SERVER_NOTE})
 
         elif path == '/update-check':
             self._json(check_for_update())
@@ -1615,11 +1860,15 @@ VIEW_AS_EXT = {'md', 'json', 'csv', 'mmd', 'html', 'svg', 'yaml', 'py', 'js',
                'ts', 'css', 'xml', 'txt'}
 
 
-if __name__ == '__main__':
-    if sys.platform == 'win32' and sys.stdout is not None:
-        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-    if sys.platform == 'win32' and sys.stderr is not None:
-        sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+def say(text: str, err: bool = False) -> None:
+    """Print if there is a console (the windowless Windows build has none)."""
+    stream = sys.stderr if err else sys.stdout
+    if stream is not None:
+        print(text, file=stream, flush=True)
+
+
+def serve() -> int:
+    global SERVER_NOTE
     ROOT.mkdir(parents=True, exist_ok=True)
     GALLERY_HTML.parent.mkdir(parents=True, exist_ok=True)
     os.chdir(ROOT)
@@ -1631,17 +1880,112 @@ if __name__ == '__main__':
     log.info('artifacts root: %s', ROOT)
     if _version_note:
         log.warning('version shown as "%s" -- %s', DISPLAY_VERSION, _version_note)
-    threading.Thread(target=heartbeat, daemon=True).start()
-    if sys.stdout is not None:
-        print(f'Claude Gallery {DISPLAY_VERSION} -> http://localhost:{PORT}', flush=True)
     try:
-        with http.server.ThreadingHTTPServer(('127.0.0.1', PORT), Handler) as srv:
-            log.info('listening on 127.0.0.1:%d', PORT)
-            srv.serve_forever()
+        srv, SERVER_NOTE = open_server(Handler)
+    except AlreadyRunning as e:
+        log.info('%s; not starting a second one', e)
+        say(f'Claude Gallery is already running at http://localhost:{e.port}')
+        return 0
     except OSError as e:
-        log.error('failed to bind port %d: %s', PORT, e)
-        if sys.stderr is not None:
-            print(f'Failed to start: {e}', file=sys.stderr)
-        sys.exit(1)
+        log.error('could not start: %s', e)
+        say(f'Failed to start: {e}', err=True)
+        return 1
+    port = srv.server_address[1]
+    if SERVER_NOTE:
+        log.warning(SERVER_NOTE)
+    write_discovery(port, SERVER_NOTE)
+    atexit.register(clear_discovery)
+    watch = FolderWatch(ROOT).start()
+    threading.Thread(target=heartbeat, daemon=True).start()
+    log.info('listening on 127.0.0.1:%d', port)
+    say(f'Claude Gallery {DISPLAY_VERSION} -> http://localhost:{port}' + (f'  ({SERVER_NOTE})' if SERVER_NOTE else ''))
+    try:
+        with srv:
+            srv.serve_forever()
     except KeyboardInterrupt:
         log.info('stopped by keyboard interrupt')
+    finally:
+        watch.stop()
+        clear_discovery()
+    return 0
+
+
+def cli_notify(args) -> int:
+    """
+    claude-gallery-server notify <file> [--collection NAME]
+
+    Tells the running gallery about a file at once, and files it into a
+    collection. Finds the gallery itself, so the caller never needs the port.
+    Saving into the artifacts folder is enough to make a file appear; this is
+    the fast lane, and the way to file into a collection.
+    """
+    import argparse
+    p = argparse.ArgumentParser(prog='claude-gallery-server notify')
+    p.add_argument('file', help='name of a file in the artifacts folder')
+    p.add_argument('--collection', help='file it into this collection, created if new')
+    a = p.parse_args(args)
+    found = read_discovery()
+    if not found:
+        say('The gallery is not running. Start it with the Gallery Server Starter shortcut, '
+            'or run: claude-gallery-server open', err=True)
+        return 1
+    query = {'file': Path(a.file).name}
+    if a.collection:
+        query['collection'] = a.collection
+    url = f"http://127.0.0.1:{found['port']}/notify?" + urllib.parse.urlencode(query)
+    try:
+        with urllib.request.urlopen(url, timeout=10):
+            pass
+    except urllib.error.HTTPError as e:
+        try:
+            why = json.loads(e.read()).get('error', '')
+        except Exception:
+            why = ''
+        say(f'The gallery refused it: {why or e}', err=True)
+        return 1
+    except OSError as e:
+        say(f'Could not reach the gallery: {e}', err=True)
+        return 1
+    say(f"Sent {query['file']} to the gallery at {found['url']}"
+        + (f" (collection: {a.collection})" if a.collection else ''))
+    return 0
+
+
+def cli_open() -> int:
+    """
+    claude-gallery-server open
+
+    Opens the gallery in the browser, starting it first if it is not running.
+    What the shortcuts run, so no shortcut needs to know the port either.
+    """
+    import webbrowser
+    found = read_discovery()
+    if not found:
+        cmd = [sys.executable] if getattr(sys, 'frozen', False) else [sys.executable, str(Path(__file__).resolve())]
+        flags = 0x00000008 | 0x00000200 | 0x08000000 if sys.platform == 'win32' else 0   # detached, own group, no window
+        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         close_fds=True, creationflags=flags, start_new_session=sys.platform != 'win32')
+        deadline = time.time() + 20
+        while time.time() < deadline and not found:
+            time.sleep(0.5)
+            found = read_discovery()
+    if not found:
+        say(f'The gallery did not start. Details are in {LOG_FILE}', err=True)
+        return 1
+    if found.get('note'):
+        say(found['note'])
+    webbrowser.open(found['url'])
+    return 0
+
+
+if __name__ == '__main__':
+    if sys.platform == 'win32' and sys.stdout is not None:
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    if sys.platform == 'win32' and sys.stderr is not None:
+        sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+    command = sys.argv[1] if len(sys.argv) > 1 else ''
+    if command == 'notify':
+        sys.exit(cli_notify(sys.argv[2:]))
+    if command == 'open':
+        sys.exit(cli_open())
+    sys.exit(serve())

@@ -4,7 +4,7 @@
 
 **Gallery is where you review and manage what your AI makes.** Every web page, chart, document, data file, image and video your AI tools produce appears in one place, in your browser, the moment it is saved. Each card is the actual file on your computer: open it to read it, edit it, export it or file it away. Think of it as File Explorer or Finder, built for AI-generated artifacts.
 
-In this README those files are called **artifacts**. The gallery lives at **http://localhost:7477**, an address that only works on your own computer; nobody else can open it.
+In this README those files are called **artifacts**. The gallery is a web page on your own computer, usually at **http://localhost:7477**. That address only works on your computer; nobody else can open it.
 
 ## Supported file types
 
@@ -25,7 +25,7 @@ Any other file in the artifacts folder still gets a card, with its type shown.
 ## Features
 
 **Getting artifacts in**
-- **Your AI sends them.** Claude Code is set up by the installer, and other AI agents can be set up in one step (see [Connect your AI](#connect-your-ai)). Each artifact appears within a second of being saved.
+- **Your AI saves them.** The gallery watches its folder, so anything saved there appears within a second. Claude Code is set up by the installer, and other AI agents can be set up in one step (see [Connect your AI](#connect-your-ai)).
 - **Paste anywhere.** Click the gallery and press **Ctrl+V** (**Cmd+V** on a Mac) to paste text, code, a web page or a copied file straight from a chat. The gallery recognises what you pasted and opens it. It stays unsaved until you choose **Save to gallery**, and the gallery asks before you leave without saving.
 - **Drag and drop** files onto the page, or use **Import files**.
 - **Link large files instead of copying them.** Paste the path of a video or image (for example `D:\Renders\cut-03.mp4`) and the gallery shows it from where it is.
@@ -62,21 +62,23 @@ Download `ClaudeGallery.pkg` from [Releases](https://github.com/HyperBioGhost/cl
 **Option C** (Terminal): type `sudo xattr -r -d com.apple.quarantine ` (with the space at the end), drag the `.pkg` into the Terminal window and press Enter. Type your Mac password when asked; it does not show as you type. Then double-click the `.pkg`.
 
 ### Check it worked
-Open **http://localhost:7477**. The gallery runs in the background and starts with your computer. If the page does not load, double-click **Gallery Server Starter** on your Desktop (on Windows it is also in the Start menu).
+Double-click **Gallery Server Starter** on your Desktop (on Windows it is also in the Start menu). It opens the gallery, starting it first if needed. The gallery runs in the background and starts with your computer, usually at **http://localhost:7477**.
+
+If another program on your computer already uses that address, the gallery takes the next free one (7478, 7479 and so on) and says so at the top of its page. The Gallery Server Starter shortcut always opens the right address.
 
 ### Connect your AI
 
-The gallery shows whatever is saved in its artifacts folder. To show an artifact the moment it is saved, the AI also runs one short command that tells the gallery the file's name.
+The gallery watches its artifacts folder: **anything saved there appears within a second**, whichever program saved it. Copying files in with File Explorer or Finder works too.
 
 | Your AI | How its artifacts reach the gallery |
 |---|---|
-| **Claude Code** | Set up by the installer, on Windows and Mac. After each artifact, Claude saves it to the artifacts folder and sends the gallery its name. This works even if you install Claude Code after the gallery. |
-| **Another AI agent** (Codex, Kiro, Cursor and similar) | Open [the gallery instructions](https://github.com/HyperBioGhost/claude-gallery/blob/main/src/claude-instructions.md), copy all of it, and paste it into the place your agent reads standing instructions from. Common ones: for Codex, a file named `AGENTS.md` in your project folder; for Kiro, a new `.md` file in your project's `.kiro/steering` folder; for Cursor, **Settings → Rules → User Rules**. |
+| **Claude Code** | Set up by the installer, on Windows and Mac. Claude saves each artifact into the artifacts folder. This works even if you install Claude Code after the gallery. |
+| **Another AI agent** (Codex, Kiro, Cursor and similar) | Tell it to save its artifacts into the artifacts folder. For it to do so every time, and to file into collections when you ask, open [the gallery instructions](https://github.com/HyperBioGhost/claude-gallery/blob/main/src/claude-instructions.md), copy all of it, and paste it into the place your agent reads standing instructions from. Common ones: for Codex, a file named `AGENTS.md` in your project folder; for Kiro, a new `.md` file in your project's `.kiro/steering` folder; for Cursor, **Settings → Rules → User Rules**. |
 | **A chat AI** that cannot save files (for example a chatbot in your browser) | Copy its output and paste it into the gallery with **Ctrl+V** (**Cmd+V** on a Mac), or drag files onto the page. |
 
-To check it works, ask your AI to make a small web page. It should appear in the gallery within a few seconds.
+The artifacts folder is `Documents\ClaudeGallery\artifacts` on Windows, and `ClaudeGallery/artifacts` in your home folder on a Mac. To check it works, ask your AI to make a small web page. It should appear in the gallery within a few seconds.
 
-To have an artifact go straight into a collection, say so when you ask for it, for example "make the deck and put it in the Category Playbook collection". The gallery creates the collection if it does not exist yet. Otherwise new artifacts land on the gallery's front page.
+To have an artifact go straight into a collection, say so when you ask for it, for example "make the deck and put it in the Category Playbook collection". An AI with the gallery instructions saves the file and runs the gallery's `notify` command with the collection's name; the gallery creates the collection if it does not exist yet. Otherwise new artifacts land on the gallery's front page.
 
 ## Update
 

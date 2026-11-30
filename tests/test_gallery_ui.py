@@ -2456,6 +2456,45 @@ def test_collection_names_are_text_not_markup(gallery, page):
     assert page.locator('.collection-card img').count() == 0
 
 
+# ── any tool that saves into the folder ───────────────────────────────
+
+@pytest.fixture
+def folder_watch(gallery):
+    pytest.importorskip('watchdog')
+    w = gallery.mod.FolderWatch(gallery.root).start()
+    yield w
+    w.stop()
+
+
+def test_a_file_saved_by_any_tool_appears_without_notify(gallery, page, folder_watch):
+    (gallery.root / 'from-another-tool.md').write_text('# Made elsewhere\n\nno notify call', encoding='utf-8')
+    page.wait_for_selector('.card:has(.card-name:text-is("from-another-tool.md"))', timeout=8000)
+    assert shown_cards(page)[0] == 'from-another-tool.md', 'a new file shows first'
+
+
+def test_a_file_deleted_outside_disappears(gallery, page, folder_watch):
+    gallery.write('doomed.md', 'x')
+    page.wait_for_selector('.card:has(.card-name:text-is("doomed.md"))')
+    (gallery.root / 'doomed.md').unlink()
+    page.wait_for_function("() => ![...document.querySelectorAll('#grid .card')]"
+                           ".some(c => c.offsetParent && c.querySelector('.card-name').textContent === 'doomed.md')",
+                           timeout=8000)
+
+
+def test_a_moved_gallery_says_where_it_is(gallery, page, monkeypatch):
+    monkeypatch.setattr(gallery.mod, 'SERVER_NOTE',
+                        'Port 7477 is used by other-tool.exe, so the gallery is at localhost:7478.')
+    page.reload(wait_until='networkidle')
+    wait_for_app(page)
+    note = page.locator('#port-note')
+    assert 'other-tool.exe' in note.inner_text() and 'Gallery Server Starter' in note.inner_text()
+    assert note.is_visible()
+
+
+def test_no_notice_when_the_gallery_is_where_it_should_be(gallery, page):
+    assert page.locator('#port-note').is_hidden()
+
+
 # ── text cards show the file's opening ────────────────────────────────
 
 def excerpt_of(page, name, timeout=10000):

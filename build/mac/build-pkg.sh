@@ -14,8 +14,11 @@ ARTIFACTS_DIR="$HOME/ClaudeGallery/artifacts"
 OUT_DIR="build/mac/dist"
 
 echo "▶ Building server binary with PyInstaller..."
+# --collect-submodules: watchdog picks its OS backend at run time, so
+# PyInstaller cannot see it; without it the folder is checked every 2 s.
 pyinstaller \
   --onefile \
+  --collect-submodules watchdog \
   --name claude-gallery-server \
   --distpath "$OUT_DIR/bin" \
   src/server.py
@@ -32,9 +35,8 @@ cp "$OUT_DIR/bin/claude-gallery-server" "$STAGE$INSTALL_DIR/"
 # Open Gallery script — users can run this or add to Dock
 cat > "$STAGE$INSTALL_DIR/open-claude-gallery" <<'LAUNCHER'
 #!/bin/bash
-/usr/local/bin/claude-gallery-server &>/dev/null &
-sleep 1
-open "http://127.0.0.1:7477"
+# The server finds its own address and starts itself if needed.
+exec /usr/local/bin/claude-gallery-server open
 LAUNCHER
 chmod +x "$STAGE$INSTALL_DIR/open-claude-gallery"
 

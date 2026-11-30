@@ -37,7 +37,7 @@ jobs:
 
       - name: Install test dependencies
         run: |
-          pip install pytest playwright
+          pip install pytest playwright watchdog
           python -m playwright install --with-deps ${{ matrix.browser }}
 
       - name: Version placeholder is intact
