@@ -79,3 +79,13 @@ begin
   Exec('taskkill', '/F /IM claude-gallery-server.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := '';
 end;
+
+// Gallery does not support OneDrive folders, by design. Say so once, before
+// installing, and leave the choice to the person. Silent installs skip it.
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpReady) and (Pos('onedrive', Lowercase(ExpandConstant('{userdocs}'))) > 0) then
+    SuppressibleMsgBox('Your Documents folder is inside OneDrive (' + ExpandConstant('{userdocs}') + ').' + #13#10#13#10 +
+      'Gallery does not support OneDrive folders, and using one may cause unexpected issues.',
+      mbInformation, MB_OK, IDOK);
+end;

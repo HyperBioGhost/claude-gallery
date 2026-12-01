@@ -1697,6 +1697,31 @@ def test_another_servers_file_is_not_removed(gallery):
     assert (gallery.root / '.server.json').exists()
 
 
+# ── OneDrive: not supported, and said so ──────────────────────────────
+
+def test_a_folder_under_the_onedrive_variable_is_flagged(gallery, monkeypatch, tmp_path):
+    synced = tmp_path / 'Synced Files'          # the variable's folder, whatever it is called
+    (synced / 'Documents').mkdir(parents=True)
+    monkeypatch.setenv('OneDriveCommercial', str(synced))
+    assert gallery.mod.in_onedrive(synced / 'Documents' / 'ClaudeGallery' / 'artifacts')
+    assert not gallery.mod.in_onedrive(tmp_path / 'elsewhere')
+
+
+def test_a_folder_named_for_onedrive_is_flagged(gallery, monkeypatch, tmp_path):
+    for var in ('OneDrive', 'OneDriveCommercial', 'OneDriveConsumer'):
+        monkeypatch.delenv(var, raising=False)
+    assert gallery.mod.in_onedrive(tmp_path / 'OneDrive - amazon.com' / 'Documents')
+    assert gallery.mod.in_onedrive(tmp_path / 'CloudStorage' / 'OneDrive-Amazon' / 'x')
+    assert not gallery.mod.in_onedrive(tmp_path / 'Documents' / 'ClaudeGallery')
+
+
+def test_version_says_when_the_folder_is_in_onedrive(gallery, monkeypatch):
+    assert gallery.get('/version')[1]['onedrive'] is None
+    monkeypatch.setattr(gallery.mod, 'in_onedrive', lambda p: True)
+    said = gallery.get('/version')[1]['onedrive']
+    assert 'does not support OneDrive folders' in said and 'unexpected issues' in said
+
+
 # ── the folder watcher ────────────────────────────────────────────────
 
 class _Watched:

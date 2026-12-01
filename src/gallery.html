@@ -1324,6 +1324,7 @@
     <h1 class="home-title"><em>Gallery</em></h1>
     <p class="home-sub" id="file-count">Loading artifacts...</p>
     <p class="port-note" id="port-note" role="status"></p>
+    <p class="port-note" id="onedrive-note" role="status"></p>
     <p class="collections-error" id="collections-error" role="alert"></p>
     <div class="search-wrap">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -4632,7 +4633,9 @@
     try {
       const r = await fetch('/version');
       if (!r.ok) return;
-      const { version, note } = await r.json();
+      const { version, note, onedrive } = await r.json();
+      // Not supported, by design: say so once, plainly, and leave it there.
+      document.getElementById('onedrive-note').textContent = onedrive || '';
       // "v" only reads correctly in front of a number -- a source checkout
       // reports things like "2.3.0-2-gab5dd4b-dirty" or plain "dev".
       document.getElementById('version-badge').textContent =

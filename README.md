@@ -61,6 +61,8 @@ Download `ClaudeGallery.pkg` from [Releases](https://github.com/HyperBioGhost/cl
 
 **Option C** (Terminal): type `sudo xattr -r -d com.apple.quarantine ` (with the space at the end), drag the `.pkg` into the Terminal window and press Enter. Type your Mac password when asked; it does not show as you type. Then double-click the `.pkg`.
 
+**OneDrive:** Gallery does not support OneDrive folders, and using one may cause unexpected issues. If your Documents folder is inside OneDrive, the installer says so; the gallery page says so too whenever its folder is inside OneDrive.
+
 ### Check it worked
 Double-click **Gallery Server Starter** on your Desktop (on Windows it is also in the Start menu). It opens the gallery, starting it first if needed. The gallery runs in the background and starts with your computer, usually at **http://localhost:7477**.
 

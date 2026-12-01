@@ -2493,6 +2493,16 @@ def test_a_moved_gallery_says_where_it_is(gallery, page, monkeypatch):
 
 def test_no_notice_when_the_gallery_is_where_it_should_be(gallery, page):
     assert page.locator('#port-note').is_hidden()
+    assert page.locator('#onedrive-note').is_hidden()
+
+
+def test_a_onedrive_folder_is_said_to_be_unsupported(gallery, page, monkeypatch):
+    monkeypatch.setattr(gallery.mod, 'in_onedrive', lambda p: True)
+    page.reload(wait_until='networkidle')
+    wait_for_app(page)
+    note = page.locator('#onedrive-note')
+    assert note.is_visible()
+    assert 'Gallery does not support OneDrive folders' in note.inner_text()
 
 
 # ── text cards show the file's opening ────────────────────────────────

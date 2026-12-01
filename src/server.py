@@ -998,6 +998,32 @@ def open_server(handler, preferred: int = None, fallbacks=None):
                   'are all in use too')
 
 
+def in_onedrive(path: Path) -> bool:
+    """
+    Whether path is inside a OneDrive folder. The gallery does not support
+    OneDrive folders, by design; it says so and leaves the choice to the user.
+    """
+    try:
+        resolved = Path(path).resolve()
+    except OSError:
+        resolved = Path(path)
+    for var in ('OneDrive', 'OneDriveCommercial', 'OneDriveConsumer'):
+        base = os.environ.get(var)
+        if base:
+            try:
+                if resolved.is_relative_to(Path(base).resolve()):
+                    return True
+            except OSError:
+                pass
+    # A Mac's ~/Library/CloudStorage/OneDrive-<org>, or a synced folder
+    # named after it, without the Windows variables.
+    return any(part.lower().startswith('onedrive') for part in resolved.parts)
+
+
+ONEDRIVE_NOTE = ('This gallery\'s folder is inside OneDrive. Gallery does not support OneDrive folders, '
+                 'and using one may cause unexpected issues.')
+
+
 def server_file() -> Path:
     return ROOT / DISCOVERY_NAME
 
@@ -1645,7 +1671,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # "app" lets a second start recognise this as a gallery; "note"
             # is set when 7477 was taken and the page should say so.
             self._json({'version': DISPLAY_VERSION, 'release': IS_RELEASE, 'app': APP_ID,
-                        'port': self.server.server_address[1], 'preferred': PORT, 'note': SERVER_NOTE})
+                        'port': self.server.server_address[1], 'preferred': PORT, 'note': SERVER_NOTE,
+                        'onedrive': ONEDRIVE_NOTE if in_onedrive(ROOT) else None})
 
         elif path == '/update-check':
             self._json(check_for_update())
@@ -1878,6 +1905,8 @@ def serve() -> int:
     log.info('--- Claude Gallery %s starting (python %s on %s) ---',
              DISPLAY_VERSION, sys.version.split()[0], sys.platform)
     log.info('artifacts root: %s', ROOT)
+    if in_onedrive(ROOT):
+        log.warning(ONEDRIVE_NOTE)
     if _version_note:
         log.warning('version shown as "%s" -- %s', DISPLAY_VERSION, _version_note)
     try:
