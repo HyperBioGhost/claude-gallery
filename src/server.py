@@ -732,14 +732,15 @@ def new_collection(store: dict, name: str, color=None, pattern=None) -> dict:
     items = store['collections']
     if find_collection(items, name=name):
         raise CollectionError(409, f'a collection named "{name}" already exists')
-    if color is None and pattern is None:
-        # Asked for by name alone (from /notify): pick a combination nobody
-        # uses yet, so the new pile is told apart from the others at a glance.
-        used = {(c['color'], c['pattern']) for c in items}
-        free = [(k, p) for k in COLLECTION_COLORS for p in COLLECTION_PATTERNS
-                if (k, p) not in used]
-        color, pattern = random.choice(free or [(k, p) for k in COLLECTION_COLORS
-                                                for p in COLLECTION_PATTERNS])
+    if color is None:
+        # Asked for by name alone (from /notify): a colour nobody uses yet,
+        # so the new pile is told apart from the others at a glance.
+        used = {c['color'] for c in items}
+        color = random.choice([k for k in COLLECTION_COLORS if k not in used] or list(COLLECTION_COLORS))
+    if pattern is None:
+        # Covers show their members now, on the collection's colour; the
+        # pattern is kept in the store for older versions and not drawn.
+        pattern = COLLECTION_PATTERNS[0]
     if color not in COLLECTION_COLORS:
         raise CollectionError(400, f'unknown colour "{color}"')
     if pattern not in COLLECTION_PATTERNS:

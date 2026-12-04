@@ -93,8 +93,8 @@ SAMPLES = {
     'ad-schedule.yaml': 'campaign: holiday-2026\nflights:\n  - name: gift guides\n    start: 2026-11-01\n    end: 2026-11-20\n  - name: deals week\n    start: 2026-11-21\n',
 }
 COLLECTIONS = [
-    ('Holiday launch', 'orange', 'stripes', ['holiday-launch-deck.html', 'landing-page-draft.html', 'welcome-email.html', 'product-brief.md']),
-    ('Brand kit', 'violet', 'dots', ['brand-palette.html', 'logo-concepts.svg']),
+    ('Holiday launch', 'orange', ['holiday-launch-deck.html', 'landing-page-draft.html', 'welcome-email.html', 'product-brief.md']),
+    ('Brand kit', 'violet', ['brand-palette.html', 'logo-concepts.svg']),
 ]
 # Newest last: the gallery lists the most recently added first.
 ORDER = ['ad-schedule.yaml', 'resize_images.py', 'brand-palette.html', 'logo-concepts.svg', 'welcome-email.html',
@@ -160,8 +160,8 @@ def main():
     for name in ORDER:
         urllib.request.urlopen(base + '/notify?file=' + urllib.parse.quote(name)).read()
     ids = {}
-    for name, color, pattern, members in COLLECTIONS:
-        made = post(base, '/collections/create', {'name': name, 'color': color, 'pattern': pattern, 'artifacts': members})
+    for name, color, members in COLLECTIONS:
+        made = post(base, '/collections/create', {'name': name, 'color': color, 'artifacts': members})
         ids[name] = next(c['id'] for c in made['collections'] if c['name'] == name)
     post(base, '/collections/pin', {'collections': [ids['Holiday launch']], 'artifacts': ['campaign-dashboard.html']})
 

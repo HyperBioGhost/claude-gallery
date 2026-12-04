@@ -591,9 +591,10 @@
   .home-action-btn.danger:hover { background: var(--danger); color: white; }
 
   /* ── Collections ──────────────────────────────────────────────── */
-  /* A cover is hue × pattern. The patterns are drawn from circles, blocks and
-     long bars, so two piles differ in form as well as in colour. The stored
-     value is a name; these rules are the only place it becomes a colour. */
+  /* A collection's colour: the background its cover's members sit on, and
+     the dot that stands for it elsewhere. The stored value is a name; these
+     rules are the only place it becomes a colour. (Covers once carried a
+     pattern too; the members' pictures do that job now.) */
   [data-color] {
     --c: oklch(56% 0.15 var(--h, 260));
     --t: oklch(95% 0.03 var(--h, 260));
@@ -607,28 +608,6 @@
   [data-color="violet"] { --h: 305; }
   [data-color="slate"]  { --c: oklch(50% 0.03 260); --t: oklch(94% 0.008 260); }
   .cover { background-color: var(--t); }
-  .cover[data-pattern="dots"] {
-    background: radial-gradient(circle, var(--c) 0 4px, transparent 4.5px) 0 0 / 18px 18px, var(--t);
-  }
-  .cover[data-pattern="spots"] {
-    background:
-      radial-gradient(circle, var(--c) 0 10px, transparent 10.5px) 0 0 / 48px 48px,
-      radial-gradient(circle, var(--c) 0 10px, transparent 10.5px) 24px 24px / 48px 48px, var(--t);
-  }
-  .cover[data-pattern="checks"] {
-    background: conic-gradient(var(--c) 25%, transparent 0 50%, var(--c) 0 75%, transparent 0) 0 0 / 32px 32px, var(--t);
-  }
-  .cover[data-pattern="grid"] {
-    background:
-      linear-gradient(var(--c) 0 3px, transparent 3px) 0 0 / 22px 22px,
-      linear-gradient(90deg, var(--c) 0 3px, transparent 3px) 0 0 / 22px 22px, var(--t);
-  }
-  .cover[data-pattern="stripes"] {
-    background: repeating-linear-gradient(135deg, var(--c) 0 7px, transparent 7px 20px), var(--t);
-  }
-  .cover[data-pattern="bars"] {
-    background: repeating-linear-gradient(0deg, var(--c) 0 6px, transparent 6px 26px), var(--t);
-  }
 
   /* A collection card reads as a pile: two sheets sit behind it. */
   .collection-card {
@@ -660,13 +639,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* Too small to show a pattern: the tag's dot is the colour alone. */
+  /* The collection's colour, as a dot. */
   .card-collection .dot {
     width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; background: var(--c);
   }
   .collection-crumb .cover {
-    width: 22px; height: 22px; border-radius: 50%;
-    flex-shrink: 0; box-shadow: inset 0 0 0 1px var(--c);
+    width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; background: var(--c);
   }
 
   .collection-bar {
@@ -767,7 +745,7 @@
   }
   .cd-option:hover { background: var(--paper-warm); }
   .cd-option[aria-selected="true"] { border-color: var(--ink); background: var(--paper-warm); }
-  .cd-option .cover { width: 24px; height: 24px; border-radius: 4px; flex-shrink: 0; }
+  .cd-option .cover { width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; background: var(--c); }
   .cd-option .cd-plus {
     width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
     display: grid; place-items: center;
@@ -829,16 +807,13 @@
     color: var(--ink);
   }
   #cd-name:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
-  .cd-preview { height: 64px; border-radius: 8px; }
   .cd-swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .cd-swatch { position: relative; cursor: pointer; display: block; line-height: 0; }
   .cd-swatch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
   .cd-swatch .chip { display: block; }
   .cd-swatch .chip.dot { width: 28px; height: 28px; border-radius: 50%; background: var(--c); }
-  .cd-swatch .chip.cover { width: 40px; height: 40px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--rule); }
   .cd-swatch input:checked + .chip { outline: 2px solid var(--ink); outline-offset: 2px; }
   .cd-swatch input:focus-visible + .chip { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .cd-shuffle { align-self: flex-start; }
   .cd-note { font-size: 14px; color: var(--ink-soft); margin-top: 14px; }
   .cd-error { font-size: 14px; color: var(--danger); margin-top: 10px; }
   .cd-note:empty, .cd-error:empty { display: none; }
@@ -1019,8 +994,8 @@
   }
   .toolbar-btn[style*="display: none"] { display: none; }
   /* Icon only: the toolbar is already full, and the tooltip names the action. */
-  .toolbar-btn.delete-btn { padding: 5px 8px; line-height: 0; }
-  .toolbar-btn.delete-btn svg { width: 14px; height: 14px; }
+  .toolbar-btn.delete-btn, .toolbar-btn.icon-btn { padding: 5px 8px; line-height: 0; }
+  .toolbar-btn.delete-btn svg, .toolbar-btn.icon-btn svg { width: 14px; height: 14px; }
   .toolbar-btn.delete-btn:hover { border-color: var(--danger); color: white; background: var(--danger); }
 
   /* Save status */
@@ -1028,6 +1003,21 @@
     font-size: 11px;
     color: var(--ink-faint);
     white-space: nowrap;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* A status can be as long as a collection's name, so like the file name it
+     gives way rather than push the buttons into Preview. Empty, it takes no
+     room and no gap. */
+  .toolbar-right > .save-status { flex-shrink: 1; }
+  .save-status:empty { display: none; }
+  /* The widest right side (an unsaved paste: Save to gallery, Edit, Export,
+     Open in tab, Add to collection, Delete) needs a window of about 1070 px
+     before it reaches the centred Preview. Narrower, Open in tab shows only
+     its arrow; the name stays in the tooltip and for screen readers. */
+  @media (max-width: 1120px) {
+    #detail-open .open-label { display: none; }
   }
   .save-status.success { color: var(--success); }
   .save-status a { color: inherit; font-weight: 600; text-decoration: underline;
@@ -1403,7 +1393,12 @@
         <button class="toolbar-btn" id="export-btn" onclick="toggleExportMenu()">Export &#9662;</button>
         <div class="export-menu" id="export-menu"></div>
       </div>
-      <a class="toolbar-btn" id="detail-open" href="#" target="_blank">Open in tab &#8599;</a>
+      <a class="toolbar-btn" id="detail-open" href="#" target="_blank" aria-label="Open in tab"
+         title="Open in tab"><span class="open-label">Open in tab </span>&#8599;</a>
+      <button class="toolbar-btn icon-btn" id="collect-btn" onclick="addActiveToCollection()" style="display:none"
+              aria-label="Add to collection" title="Add to collection"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"
+              stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M1.8 4.2h4.3l1.4 1.5h6.7v7.6H1.8z"/><path d="M8 7.6v4M6 9.6h4"/></svg></button>
       <button class="toolbar-btn delete-btn" id="delete-btn" onclick="deleteActive()" style="display:none"
               aria-label="Delete" title="Delete"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor"
               stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1454,12 +1449,8 @@
         <label class="cd-label" for="cd-name">Name</label>
         <input id="cd-name" type="text" maxlength="60" autocomplete="off" placeholder="e.g. Category Playbook">
       </div>
-      <div class="cd-preview cover" id="cd-preview" aria-hidden="true"></div>
       <div class="cd-label" id="cd-color-label">Colour</div>
       <div class="cd-swatches" id="cd-colors" role="radiogroup" aria-labelledby="cd-color-label"></div>
-      <div class="cd-label" id="cd-pattern-label">Pattern</div>
-      <div class="cd-swatches" id="cd-patterns" role="radiogroup" aria-labelledby="cd-pattern-label"></div>
-      <button type="button" class="toolbar-btn cd-shuffle" id="cd-shuffle" onclick="shuffleCombo()">Shuffle</button>
     </div>
     <p class="cd-note" id="cd-note"></p>
     <p class="cd-error" id="cd-error" role="alert"></p>
@@ -2026,8 +2017,6 @@
   const COLLECTIONS_GROUP = '__collections__';
   const COLLECTION_COLORS = [['red', 'Red'], ['orange', 'Orange'], ['amber', 'Amber'],
     ['green', 'Green'], ['teal', 'Teal'], ['blue', 'Blue'], ['violet', 'Violet'], ['slate', 'Slate']];
-  const COLLECTION_PATTERNS = [['dots', 'Dots'], ['spots', 'Spots'], ['checks', 'Checks'],
-    ['grid', 'Grid'], ['stripes', 'Stripes'], ['bars', 'Bars']];
   let selectMode = false;
   let editMode = false;
   let livePreviewExt = null;
@@ -2855,6 +2844,7 @@
         error ? 'Collections could not be loaded: ' + error : '';
     }
     syncCollectionBar();
+    syncCollectionButton();
   }
 
   function getCollectionCard(c) {
@@ -2954,19 +2944,17 @@
   function syncCollage(cover, c) {
     cover.dataset.collection = c.id;
     const members = coverMembers(c);
-    const key = c.pattern + '#' + c.artifacts.length + '#' +
+    const key = c.artifacts.length + '#' +
       members.map(f => f.name + ':' + f.mtime + ':' + (thumbnailMtimeByName.get(f.name) || '') +
                        ':' + (freshExcerpt(f) !== null ? 1 : 0)).join('|');
     if (cover.dataset.collageKey !== key) {
       cover.dataset.collageKey = key;
       cover.innerHTML = '';
       if (!members.length) {
-        // Nothing to show yet: the colour and pattern chosen for it.
+        // Nothing to show yet: just the collection's colour.
         cover.classList.remove('collage');
-        cover.dataset.pattern = c.pattern;
       } else {
         cover.classList.add('collage');
-        delete cover.dataset.pattern;
         const spots = TILE_SPOTS[members.length];
         members.forEach((f, i) => cover.appendChild(collageTile(f, spots[i])));
         const count = document.createElement('div');
@@ -3111,7 +3099,6 @@
     document.getElementById('collection-title').textContent = open.name;
     const sw = document.getElementById('collection-swatch');
     sw.dataset.color = open.color;
-    sw.dataset.pattern = open.pattern;
   }
 
   function openCollection(id) {
@@ -3189,28 +3176,31 @@
 
   // ── Collection dialog: add selected artifacts, or edit the open one ──
 
-  let dialog = null;   // { mode, names, color, pattern }
+  // { mode, names, color, home, from }: home is the collection the artifacts
+  // are all in, if any; from is 'select' or 'detail' (the artifact on screen).
+  let dialog = null;
 
-  function unusedCombo(avoid) {
-    const used = new Set(collections.map(c => c.color + '/' + c.pattern));
-    if (avoid) used.add(avoid);
-    const all = [];
-    COLLECTION_COLORS.forEach(([k]) => COLLECTION_PATTERNS.forEach(([p]) => all.push([k, p])));
-    const free = all.filter(([k, p]) => !used.has(k + '/' + p));
-    const pool = free.length ? free : all.filter(([k, p]) => (k + '/' + p) !== avoid);
+  // A colour no collection uses yet, so a new pile stands apart.
+  function unusedColor() {
+    const used = new Set(collections.map(c => c.color));
+    const free = COLLECTION_COLORS.map(([k]) => k).filter(k => !used.has(k));
+    const pool = free.length ? free : COLLECTION_COLORS.map(([k]) => k);
     return pool[Math.floor(Math.random() * pool.length)];
   }
 
-  function openCollectionDialog(mode) {
+  // Adding from Select mode uses the ticked cards; from the artifact view,
+  // pass the one on screen.
+  function openCollectionDialog(mode, picked) {
     const open = openCollection_();
     if (mode === 'edit') {
       if (!open) return;
-      dialog = { mode, names: [], color: open.color, pattern: open.pattern };
+      dialog = { mode, names: [], color: open.color, home: open, from: 'select' };
     } else {
-      const names = selectedNames();
+      const names = picked || selectedNames();
       if (!names.length) { flashStatus('Select the artifacts to add first', false); return; }
-      const [color, pattern] = unusedCombo();
-      dialog = { mode, names, color, pattern };
+      const homes = new Set(names.map(n => memberOf.get(n)));
+      const home = homes.size === 1 ? [...homes][0] || null : null;
+      dialog = { mode, names, color: unusedColor(), home, from: picked ? 'detail' : 'select' };
     }
     const n = dialog.names.length;
     document.getElementById('cd-title').textContent = mode === 'edit'
@@ -3238,7 +3228,7 @@
   // offered unless the exact name exists. Nothing typed: recently used first.
   function renderResults() {
     const q = typedName();
-    const open = openCollection_();
+    const open = dialog.home;          // where they already are: not offered
     const lower = q.toLowerCase();
     const rankOf = c => {
       const n = c.name.toLowerCase();
@@ -3263,9 +3253,7 @@
       if (r.c) {
         row.innerHTML = '<span class="cover" aria-hidden="true"></span>' +
                         '<span class="cd-option-name"></span><span class="cd-option-count"></span>';
-        const cover = row.querySelector('.cover');
-        cover.dataset.color = r.c.color;
-        cover.dataset.pattern = r.c.pattern;
+        row.querySelector('.cover').dataset.color = r.c.color;
         row.querySelector('.cd-option-name').textContent = r.c.name;
         const k = r.c.artifacts.length;
         row.querySelector('.cd-option-count').textContent = k + ' artifact' + (k !== 1 ? 's' : '');
@@ -3312,12 +3300,6 @@
       colors.appendChild(swatch('cd-color', k, label, '<span class="chip dot" data-color="' + k + '"></span>',
         () => { dialog.color = k; syncDialog(); }));
     });
-    const patterns = document.getElementById('cd-patterns');
-    patterns.innerHTML = '';
-    COLLECTION_PATTERNS.forEach(([p, label]) => {
-      patterns.appendChild(swatch('cd-pattern', p, label, '<span class="chip cover" data-pattern="' + p + '"></span>',
-        () => { dialog.pattern = p; syncDialog(); }));
-    });
   }
 
   function swatch(group, value, label, chip, onpick) {
@@ -3352,19 +3334,13 @@
     document.getElementById('cd-new').hidden = target !== 'new' && target !== 'edit';
     document.getElementById('cd-submit').disabled = target === null;
     document.querySelectorAll('#cd-colors input').forEach(i => { i.checked = i.value === dialog.color; });
-    document.querySelectorAll('#cd-patterns input').forEach(i => { i.checked = i.value === dialog.pattern; });
-    // Pattern chips show the chosen colour, so the pick is seen as it will look.
-    document.querySelectorAll('#cd-patterns .chip').forEach(ch => { ch.dataset.color = dialog.color; });
-    const preview = document.getElementById('cd-preview');
-    preview.dataset.color = dialog.color;
-    preview.dataset.pattern = dialog.pattern;
 
     const dest = collections.find(c => c.id === target);
     const moving = dialog.names.filter(n => memberOf.has(n) && memberOf.get(n) !== dest).length;
-    const open = openCollection_();
+    const home = dialog.home;
     document.getElementById('cd-note').textContent = dialog.mode === 'add' && moving
-      ? (moving === dialog.names.length && open
-          ? 'They move out of ' + open.name + '.'
+      ? (moving === dialog.names.length && home
+          ? (moving === 1 ? 'It moves' : 'They move') + ' out of ' + home.name + '.'
           : moving + ' of these ' + (moving !== 1 ? 'are' : 'is') +
             ' in another collection and will move.')
       : '';
@@ -3373,13 +3349,6 @@
       dialog.mode === 'edit' ? 'Save changes'
       : target === 'new' ? 'Create and add ' + n
       : 'Add ' + n + ' to ' + (dest ? dest.name : 'a collection');
-  }
-
-  function shuffleCombo() {
-    const [color, pattern] = unusedCombo(dialog.color + '/' + dialog.pattern);
-    dialog.color = color;
-    dialog.pattern = pattern;
-    syncDialog();
   }
 
   function closeCollectionDialog() {
@@ -3425,23 +3394,29 @@
         return;
       }
     }
-    const { mode, color, pattern } = dialog;
+    const { mode, color, from } = dialog;
     try {
       if (mode === 'edit') {
-        await collectionsRequest('update', { id: openCollectionId, name, color, pattern });
+        await collectionsRequest('update', { id: openCollectionId, name, color });
         closeCollectionDialog();
         return;
       }
       const names = await saveUnsavedFirst(dialog.names);
       let into;
       if (target === 'new') {
-        await collectionsRequest('create', { name, color, pattern, artifacts: names });
+        await collectionsRequest('create', { name, color, artifacts: names });
         into = name;
       } else {
         const list = await collectionsRequest('add', { id: target, artifacts: names });
         into = (list.find(c => c.id === target) || {}).name || 'the collection';
       }
       closeCollectionDialog();
+      if (from === 'detail') {
+        // Stay on the artifact; say where it went beside the toolbar.
+        syncCollectionButton();
+        flashDetailStatus('Added to ' + into);
+        return;
+      }
       if (selectMode) toggleSelectMode();
       flashStatus(names.length + ' added to ' + into, true);
     } catch (ex) {
@@ -3789,6 +3764,36 @@
                 : 'Delete this artifact';
     btn.title = label;
     btn.setAttribute('aria-label', label);
+    syncCollectionButton();
+  }
+
+  // File the artifact on screen without going back to the grid. The tooltip
+  // says where it lives now, so the button doubles as the answer to "where
+  // is this filed?".
+  function syncCollectionButton() {
+    const btn = document.getElementById('collect-btn');
+    btn.style.display = activeFile && !editMode ? '' : 'none';
+    if (!activeFile) return;
+    const home = memberOf.get(activeFile.name);
+    const label = home ? 'In ' + home.name + '. Move to another collection' : 'Add to collection';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+  }
+
+  function addActiveToCollection() {
+    if (!activeFile || editMode) return;
+    openCollectionDialog('add', [activeFile.name]);
+  }
+
+  function flashDetailStatus(text) {
+    const status = document.getElementById('save-status');
+    status.textContent = text;
+    status.title = text;                 // in full, when a long name is cut short
+    status.className = 'save-status success';
+    clearTimeout(flashDetailStatus.timer);
+    flashDetailStatus.timer = setTimeout(() => {
+      if (status.textContent === text) { status.textContent = ''; status.title = ''; status.className = 'save-status'; }
+    }, 3500);
   }
 
   // ── Detail View ───────────────────────────────────────────────────
@@ -4228,6 +4233,7 @@
     live.style.cssText = '';
     document.getElementById('save-status').textContent = '';
     document.getElementById('save-status').className = 'save-status';
+    document.getElementById('save-status').title = '';
   }
 
   function updateLivePreview(text) {

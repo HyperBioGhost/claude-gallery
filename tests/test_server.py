@@ -1187,12 +1187,19 @@ def test_notify_files_into_a_named_collection_creating_it(gallery):
     assert _coll(gallery, 'Category Playbook')['artifacts'] == ['deck.html', 'brief.md']
 
 
-def test_notify_picks_a_combination_not_already_used(gallery):
-    for i in range(6):
-        (gallery.root / f'f{i}.md').write_text('x', encoding='utf-8')
-        gallery.get(f'/notify?file=f{i}.md&collection=C{i}')
-    combos = [(c['color'], c['pattern']) for c in _listing(gallery)['collections']]
-    assert len(combos) == 6 and len(set(combos)) == 6, combos
+def test_a_collection_needs_only_a_name_and_a_colour(gallery):
+    _seed(gallery, 'a.md')
+    status, body = gallery.post('/collections/create', {'name': 'Plain', 'color': 'teal', 'artifacts': ['a.md']})
+    assert status == 200
+    assert _coll(gallery, 'Plain')['color'] == 'teal'
+
+
+def test_notify_picks_a_colour_not_already_used(gallery):
+    for i in range(8):
+        (gallery.root / f'g{i}.md').write_text('x', encoding='utf-8')
+        gallery.get(f'/notify?file=g{i}.md&collection=G{i}')
+    colours = [c['color'] for c in _listing(gallery)['collections']]
+    assert sorted(colours) == sorted(set(colours)) and len(colours) == 8, colours
 
 
 def test_notify_into_a_collection_for_a_missing_file_says_so(gallery):

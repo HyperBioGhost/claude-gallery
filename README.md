@@ -33,7 +33,7 @@ Any other file in the artifacts folder still gets a card, with its type shown.
 **Finding and organising**
 - **Search** by name, and **filter** by file type with one click.
 - **Group by** file type or date, and fold each group.
-- **Collections** gather related artifacts under one card, showing a few of the artifacts inside. Open a collection to see only its artifacts.
+- **Collections** gather related artifacts under one card, showing a few of the artifacts inside. Open a collection to see only its artifacts. While you look at an artifact, the folder button at the top right adds it to a collection, or moves it to another one.
 - **Pins** keep chosen artifacts and collections at the top, above a dividing line.
 - **Select…** to act on several artifacts at once: add them to a collection, pin them or delete them.
 

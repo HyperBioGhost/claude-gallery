@@ -2093,19 +2093,19 @@ def test_creating_a_collection_files_the_artifacts_under_one_card(gallery, page)
     page.fill('#cd-find', 'Category Playbook')
     assert page.locator('.cd-option[data-create] .cd-option-name').inner_text() == 'Create "Category Playbook"'
     assert page.locator('#cd-new').is_visible()
+    # A new collection asks for a colour only.
+    assert page.locator('#cd-patterns').count() == 0
     page.check('#cd-colors input[value="teal"]')
-    page.check('#cd-patterns input[value="stripes"]')
     page.click('#cd-submit')
     page.wait_for_selector('.collection-card:has-text("Category Playbook")')
     assert not page.locator('#collection-dialog.visible').count()
     assert not page.locator('body.select-mode').count()
     cover = page.locator('.collection-card .cover')
-    # With members, the cover is a collage on the chosen colour; the chosen
-    # pattern is kept for when it is empty.
+    # With members, the cover is a collage on the chosen colour.
     assert cover.get_attribute('data-color') == 'teal'
     assert 'collage' in cover.get_attribute('class')
     stored = json.loads((gallery.root / 'collections.json').read_text(encoding='utf-8'))
-    assert (stored['collections'][0]['color'], stored['collections'][0]['pattern']) == ('teal', 'stripes')
+    assert stored['collections'][0]['color'] == 'teal'
     assert page.locator('.collection-card .collection-count').inner_text() == '2 artifacts'
     # Filed artifacts leave the homepage; the loose one stays.
     assert shown_cards(page) == ['Category Playbook', 'loose.md']
@@ -2113,28 +2113,23 @@ def test_creating_a_collection_files_the_artifacts_under_one_card(gallery, page)
     assert sorted(stored['collections'][0]['artifacts']) == ['claims.md', 'deck.md']
 
 
-def test_the_cover_draws_the_chosen_colour_and_pattern(gallery, page):
-    """Every colour x pattern renders as a real image in a distinct hue."""
+def test_each_colour_is_its_own_and_covers_carry_no_pattern(gallery, page):
+    """The eight colours render distinctly; a cover is its colour, with no pattern drawn."""
     gallery.write('a.md', 'x')
     page.reload(wait_until='networkidle')
     wait_for_app(page)
-    got = page.evaluate("""() => {
-        const out = {};
-        for (const [k] of COLLECTION_COLORS) for (const [p] of COLLECTION_PATTERNS) {
-            const el = document.createElement('div');
-            el.className = 'cover'; el.dataset.color = k; el.dataset.pattern = p;
-            document.body.appendChild(el);
-            const cs = getComputedStyle(el);
-            out[k + '/' + p] = { img: cs.backgroundImage, c: cs.getPropertyValue('--c').trim() };
-            el.remove();
-        }
-        return out;
-    }""")
-    assert len(got) == 48
-    assert all(v['img'] not in ('', 'none') for v in got.values()), got
-    hues = {k.split('/')[0]: v['c'] for k, v in got.items()}
-    assert len(set(hues.values())) == 8, hues
-    assert len({v['img'] for k, v in got.items() if k.startswith('blue/')}) == 6
+    got = page.evaluate("""() => COLLECTION_COLORS.map(([k]) => {
+        const el = document.createElement('div');
+        el.className = 'cover'; el.dataset.color = k; el.dataset.pattern = 'stripes';  // an old stored pattern
+        document.body.appendChild(el);
+        const cs = getComputedStyle(el);
+        const r = { k, c: cs.getPropertyValue('--c').trim(), bg: cs.backgroundColor, img: cs.backgroundImage };
+        el.remove();
+        return r;
+    })""")
+    assert len(got) == 8
+    assert len({g['c'] for g in got}) == 8 and len({g['bg'] for g in got}) == 8, got
+    assert all(g['img'] == 'none' for g in got), 'no pattern is drawn, even for an old stored one'
 
 
 def test_opening_a_collection_shows_only_its_artifacts(gallery, page):
@@ -2206,7 +2201,7 @@ def test_adding_to_an_existing_collection_moves_from_another(gallery, page):
     assert result_names(page) == ['Category Playbook'], result_names(page)
     page.click('.cd-option:has-text("Category Playbook")')
     assert page.locator('#cd-new').is_hidden()
-    assert 'move out of Elsewhere' in page.locator('#cd-note').inner_text()
+    assert page.locator('#cd-note').inner_text() == 'It moves out of Elsewhere.'
     assert page.locator('#cd-submit').inner_text() == 'Add 1 to Category Playbook'
     page.click('#cd-submit')
     page.wait_for_selector('#grid-empty:visible')
@@ -2257,48 +2252,19 @@ def test_a_server_refusal_shows_in_the_dialog(gallery, page):
     assert page.locator('#collection-dialog.visible').count()
 
 
-ALL_COMBOS = [(k, p) for k in ('red', 'orange', 'amber', 'green', 'teal', 'blue', 'violet', 'slate')
-              for p in ('dots', 'spots', 'checks', 'grid', 'stripes', 'bars')]
+COLOURS = ('red', 'orange', 'amber', 'green', 'teal', 'blue', 'violet', 'slate')
 
 
-def test_shuffle_always_changes_the_combination(gallery, page):
-    """
-    With two combinations left unused, a shuffle that may land on the current
-    one would repeat half the time; ten clicks make that near-certain to show.
-    """
+def test_the_default_colour_avoids_ones_in_use(gallery, page):
     gallery.write('a.md', 'x')
-    free = {ALL_COMBOS[5], ALL_COMBOS[30]}
-    for i, (k, p) in enumerate(c for c in ALL_COMBOS if c not in free):
-        make_collection(gallery, f'c{i}', [], color=k, pattern=p)
+    for i, k in enumerate(c for c in COLOURS if c != 'teal'):
+        make_collection(gallery, f'c{i}', [], color=k)
     page.reload(wait_until='networkidle')
     wait_for_app(page)
     select(page, 'a.md')
     page.click('#add-to-collection-btn')
     page.fill('#cd-find', 'Fresh pile')
-    prev = page.locator('#cd-preview')
-    combo = lambda: (prev.get_attribute('data-color'), prev.get_attribute('data-pattern'))
-    last = combo()
-    assert last in free
-    for _ in range(10):
-        page.click('#cd-shuffle')
-        now = combo()
-        assert now != last, ('shuffle kept', now)
-        assert now in free, ('shuffle picked a combination in use', now)
-        last = now
-
-
-def test_the_default_combination_avoids_ones_in_use(gallery, page):
-    gallery.write('a.md', 'x')
-    used = list(ALL_COMBOS)
-    free = used.pop(17)
-    for i, (k, p) in enumerate(used):
-        make_collection(gallery, f'c{i}', [], color=k, pattern=p)
-    page.reload(wait_until='networkidle')
-    wait_for_app(page)
-    select(page, 'a.md')
-    page.click('#add-to-collection-btn')
-    prev = page.locator('#cd-preview')
-    assert (prev.get_attribute('data-color'), prev.get_attribute('data-pattern')) == free
+    assert page.locator('#cd-colors input:checked').get_attribute('value') == 'teal'
 
 
 def test_remove_from_collection_returns_artifacts_home(gallery, page):
@@ -2348,12 +2314,10 @@ def test_editing_a_collection_renames_and_recolours_it(gallery, page):
     assert page.locator('#cd-colors input[value="blue"]').is_checked()
     page.fill('#cd-name', 'Playbook v10')
     page.check('#cd-colors input[value="violet"]')
-    page.check('#cd-patterns input[value="grid"]')
     assert page.locator('#cd-submit').inner_text() == 'Save changes'
     page.click('#cd-submit')
     page.wait_for_function("() => document.getElementById('collection-title').textContent === 'Playbook v10'")
-    sw = page.locator('#collection-swatch')
-    assert (sw.get_attribute('data-color'), sw.get_attribute('data-pattern')) == ('violet', 'grid')
+    assert page.locator('#collection-swatch').get_attribute('data-color') == 'violet'
 
 
 def test_escape_closes_the_dialog_without_filing(gallery, page):
@@ -2677,10 +2641,11 @@ def test_a_late_excerpt_does_not_bring_back_a_removed_member(gallery, page):
     page.reload(wait_until='networkidle')
     wait_for_app(page)
     gallery.post('/collections/remove', {'id': c['id'], 'artifacts': ['a.md']})
-    page.wait_for_function("() => document.querySelector('.collection-card .cover').dataset.pattern", timeout=5000)
+    page.wait_for_function("() => !document.querySelector('.collection-card .cover').classList.contains('collage')",
+                           timeout=5000)
     page.wait_for_timeout(2500)
     assert page.locator('.collection-card .tile').count() == 0
-    assert page.locator('.collection-card .cover').get_attribute('data-pattern')
+    assert 'collage' not in page.locator('.collection-card .cover').get_attribute('class')
 
 
 def test_a_cover_title_follows_an_edit_made_outside(gallery, page):
@@ -2694,14 +2659,14 @@ def test_a_cover_title_follows_an_edit_made_outside(gallery, page):
                            timeout=8000)
 
 
-def test_an_empty_collection_shows_a_new_pattern_at_once(gallery, page):
+def test_an_empty_collection_shows_a_new_colour_at_once(gallery, page):
     gallery.write('a.md', 'x')
-    c = make_collection(gallery, 'Empty', [], color='violet', pattern='grid')
+    c = make_collection(gallery, 'Empty', [], color='violet')
     page.reload(wait_until='networkidle')
     wait_for_app(page)
-    assert page.locator('.collection-card .cover').get_attribute('data-pattern') == 'grid'
-    gallery.post('/collections/update', {'id': c['id'], 'pattern': 'dots'})
-    page.wait_for_function("() => document.querySelector('.collection-card .cover').dataset.pattern === 'dots'",
+    assert page.locator('.collection-card .cover').get_attribute('data-color') == 'violet'
+    gallery.post('/collections/update', {'id': c['id'], 'color': 'green'})
+    page.wait_for_function("() => document.querySelector('.collection-card .cover').dataset.color === 'green'",
                            timeout=8000)
 
 
@@ -2762,15 +2727,17 @@ def test_a_member_with_a_picture_shows_it(gallery, page):
     assert '/thumb/page.html.png' in tiles.first.locator('img').get_attribute('src')
 
 
-def test_an_empty_collection_keeps_its_pattern(gallery, page):
+def test_an_empty_collection_shows_just_its_colour(gallery, page):
     gallery.write('a.md', 'x')
-    make_collection(gallery, 'Empty', [], color='violet', pattern='grid')
+    make_collection(gallery, 'Empty', [], color='violet', pattern='grid')    # an old stored pattern
     page.reload(wait_until='networkidle')
     wait_for_app(page)
     cover, tiles = cover_tiles(page, 'Empty')
     assert tiles.count() == 0
-    assert cover.get_attribute('data-pattern') == 'grid'
+    assert cover.get_attribute('data-color') == 'violet'
+    assert cover.get_attribute('data-pattern') is None
     assert 'collage' not in cover.get_attribute('class')
+    assert cover.evaluate('el => getComputedStyle(el).backgroundImage') == 'none'
 
 
 def test_a_cover_follows_its_members(gallery, page):
@@ -2784,7 +2751,109 @@ def test_a_cover_follows_its_members(gallery, page):
     gallery.post('/collections/add', {'id': c['id'], 'artifacts': ['b.md']})
     page.wait_for_function("() => document.querySelectorAll('.collection-card .tile').length === 2", timeout=10000)
     gallery.post('/collections/remove', {'id': c['id'], 'artifacts': ['a.md', 'b.md']})
-    page.wait_for_function("() => document.querySelector('.collection-card .cover').dataset.pattern", timeout=10000)
+    page.wait_for_function("() => !document.querySelector('.collection-card .cover').classList.contains('collage')",
+                           timeout=10000)
+
+
+# ── filing the artifact on screen ─────────────────────────────────────
+
+def open_artifact(page, name):
+    page.click(f'#grid .card:has(.card-name:text-is("{name}"))')
+    page.wait_for_selector('#collect-btn:visible')
+
+
+def test_the_artifact_view_has_an_add_to_collection_button(gallery, page):
+    gallery.write('deck.md', '# Deck')
+    page.reload(wait_until='networkidle')
+    wait_for_app(page)
+    open_artifact(page, 'deck.md')
+    btn = page.locator('#collect-btn')
+    assert btn.get_attribute('title') == 'Add to collection'
+    page.click('#edit-btn')
+    page.wait_for_selector('#editor-textarea')
+    assert btn.is_hidden(), 'hidden while editing, like Delete'
+
+
+def test_adding_from_the_artifact_view_keeps_you_on_it(gallery, page):
+    gallery.write('deck.md', '# Deck')
+    gallery.write('other.md', 'x')
+    page.reload(wait_until='networkidle')
+    wait_for_app(page)
+    open_artifact(page, 'deck.md')
+    page.click('#collect-btn')
+    page.wait_for_selector('#collection-dialog.visible')
+    assert page.locator('#cd-title').inner_text() == 'Add 1 artifact to a collection'
+    page.fill('#cd-find', 'Category Playbook')
+    page.keyboard.press('Enter')
+    page.wait_for_selector('#collection-dialog', state='hidden')
+    # Still on the artifact, told where it went.
+    assert page.locator('#detail-view.visible').count()
+    assert page.locator('#detail-filename').inner_text() == 'deck.md'
+    assert page.locator('#save-status').inner_text() == 'Added to Category Playbook'
+    assert page.locator('#collect-btn').get_attribute('title').startswith('In Category Playbook')
+    stored = json.loads((gallery.root / 'collections.json').read_text(encoding='utf-8'))
+    assert stored['collections'][0]['artifacts'] == ['deck.md'], 'only the artifact on screen'
+
+
+def test_moving_from_the_artifact_view_does_not_offer_its_own_collection(gallery, page):
+    gallery.write('deck.md', '# Deck')
+    make_collection(gallery, 'Here', ['deck.md'], color='red')
+    make_collection(gallery, 'There', [], color='teal')
+    page.reload(wait_until='networkidle')
+    wait_for_app(page)
+    page.click('.collection-card:has-text("Here")')
+    open_artifact(page, 'deck.md')
+    page.click('#collect-btn')
+    assert result_names(page) == ['There']
+    assert page.locator('#cd-note').inner_text() == 'It moves out of Here.'
+    page.keyboard.press('Enter')
+    page.wait_for_selector('#collection-dialog', state='hidden')
+    stored = {c['name']: c['artifacts'] for c in
+              json.loads((gallery.root / 'collections.json').read_text(encoding='utf-8'))['collections']}
+    assert stored == {'Here': [], 'There': ['deck.md']}
+
+
+def test_a_paste_filed_from_its_view_is_saved_first(gallery, page):
+    paste_text(page, '# Scratch notes\n\nkeep')
+    page.wait_for_selector('#unsaved-badge:visible', timeout=15000)
+    page.click('#collect-btn')
+    page.fill('#cd-find', 'Scratch')
+    page.keyboard.press('Enter')
+    page.wait_for_selector('#collection-dialog', state='hidden')
+    assert (gallery.root / 'scratch-notes.md').is_file()
+    assert page.locator('#unsaved-badge').is_hidden()
+    stored = json.loads((gallery.root / 'collections.json').read_text(encoding='utf-8'))
+    assert stored['collections'][0]['artifacts'] == ['scratch-notes.md']
+
+
+def test_the_detail_toolbar_still_fits_on_one_line(gallery, page):
+    """The widest case: an unsaved paste with a long name, at 1024 px."""
+    page.set_viewport_size({'width': 1024, 'height': 800})
+    paste_text(page, '# A very long heading that becomes a very long pasted file name\n\nx')
+    page.wait_for_selector('#unsaved-badge:visible', timeout=15000)
+    page.wait_for_selector('#collect-btn:visible')
+    g = page.evaluate(TOOLBAR_GEOMETRY)
+    assert g['overlaps'] == 0 and g['offEdge'] == 0, g
+    assert g['height'] <= 56, g
+
+
+def test_a_long_added_to_message_gives_way(gallery, page):
+    long_name = 'Holiday launch 2026 assets for every marketplace we sell in'
+    gallery.write('deck.md', '# Deck')
+    page.set_viewport_size({'width': 1024, 'height': 800})
+    page.reload(wait_until='networkidle')
+    wait_for_app(page)
+    open_artifact(page, 'deck.md')
+    page.click('#collect-btn')
+    page.fill('#cd-find', long_name)
+    page.keyboard.press('Enter')
+    page.wait_for_selector('#collection-dialog', state='hidden')
+    status = page.locator('#save-status')
+    assert status.inner_text() == 'Added to ' + long_name
+    assert status.get_attribute('title') == 'Added to ' + long_name, 'the full text stays reachable'
+    g = page.evaluate(TOOLBAR_GEOMETRY)
+    assert g['overlaps'] == 0 and g['offEdge'] == 0, g
+    assert g['height'] <= 56, g
 
 
 # ── finding a collection ──────────────────────────────────────────────
